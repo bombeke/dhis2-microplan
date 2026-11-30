@@ -10,7 +10,9 @@ import {
   BASEMAP_IDS,
   DEFAULT_ENVIRONMENT,
   defaultedFields,
-  type BasemapUrls,
+  defaultEnvironment,
+  FIELD_NAME_RE,
+  ORDER_BY_RE,
   type EnvironmentSettings,
 } from '../../lib/environmentSettings';
 import { cn } from '../../lib/ui';
@@ -30,13 +32,13 @@ import { usePrograms } from '../../hooks/usePrograms';
  * Button, NoticeBox); Tailwind classes are used for layout alone.
  */
 
-type TopKey = Exclude<keyof EnvironmentSettings, 'basemaps'>;
 
 interface FieldDef {
   key: string; // path, e.g. "settlementItemsUrl" or "basemaps.glyphsUrl"
   label: string;
   hint: string;
-  kind: 'url' | 'text' | 'number';
+  /** 'field' = a column name; 'orderBy' = one or more columns, each optionally ASC/DESC */
+  kind: 'url' | 'text' | 'number' | 'field' | 'orderBy';
   step?: number;
   optional?: boolean;
 }
@@ -74,6 +76,43 @@ const SECTIONS: { title: string; body: string; fields: FieldDef[] }[] = [
     ],
   },
   {
+    title: 'Settlement names FeatureServer fields',
+    body: 'Column names of the settlement names FeatureServer layer. They are used in the where clause (matched case-insensitively, as UPPER(column)), in outFields and in orderByFields. Change them if the layer’s columns differ.',
+    fields: [
+      { key: 'featureServerFields.name', label: 'Settlement name field', hint: 'Matched against outreach settlement names.', kind: 'field' },
+      { key: 'featureServerFields.ward', label: 'Ward field', hint: 'Narrows name lookups to one ward.', kind: 'field' },
+      { key: 'featureServerFields.lga', label: 'LGA field', hint: 'Returned with each settlement.', kind: 'field' },
+      { key: 'featureServerFields.state', label: 'State field', hint: 'Narrows lookups to one state, and loads all settlements of a state.', kind: 'field' },
+      { key: 'featureServerFields.id', label: 'Settlement ID field', hint: 'Unique per settlement; used to drop duplicates across pages.', kind: 'field' },
+      { key: 'featureServerFields.orderBy', label: 'Order by (orderByFields)', hint: 'Keeps paging stable. One or more columns, each optionally ASC or DESC, separated by commas.', kind: 'orderBy' },
+    ],
+  },
+  {
+    title: 'Settlement register fields',
+    body: 'Column names of the settlement register. They are used in its CQL filters and properties lists by Manage Settlements, the Create Microplan settlement picker and the map’s outreach settlement lookup.',
+    fields: [
+      { key: 'registerFields.id', label: 'Settlement ID field', hint: 'Unique per settlement; identifies rows and GPS edits.', kind: 'field' },
+      { key: 'registerFields.name', label: 'Settlement name field', hint: 'Shown in tables and pickers; matched with ILIKE on the map.', kind: 'field' },
+      { key: 'registerFields.ward', label: 'Ward field', hint: 'Filters settlements to a ward.', kind: 'field' },
+      { key: 'registerFields.lga', label: 'LGA field', hint: 'Filters settlements to an LGA.', kind: 'field' },
+      { key: 'registerFields.state', label: 'State field', hint: 'Filters settlements to a state.', kind: 'field' },
+      { key: 'registerFields.households', label: 'Households field', hint: 'Household count shown on Manage Settlements.', kind: 'field' },
+      { key: 'registerFields.latitude', label: 'Latitude field', hint: 'Settlement latitude (WGS84).', kind: 'field' },
+      { key: 'registerFields.longitude', label: 'Longitude field', hint: 'Settlement longitude (WGS84).', kind: 'field' },
+      { key: 'registerFields.source', label: 'Coordinate source field', hint: 'Where the coordinate came from.', kind: 'field' },
+    ],
+  },
+  {
+    title: 'GRID3 settlement extents fields',
+    body: 'Attribute names of the GRID3 settlement extents layer, requested in outFields and shown in the settlement block popup.',
+    fields: [
+      { key: 'grid3Fields.id', label: 'Block ID field', hint: 'Unique per settlement block.', kind: 'field' },
+      { key: 'grid3Fields.extentType', label: 'Extent type field', hint: 'e.g. Built-up Area or Small Settlement Area; shown as Type.', kind: 'field' },
+      { key: 'grid3Fields.area', label: 'Area field (m²)', hint: 'Block area in square metres; shown as Area.', kind: 'field' },
+      { key: 'grid3Fields.compositeClass', label: 'Composite class field', hint: 'Settlement class of the block.', kind: 'field' },
+    ],
+  },
+  {
     title: 'Paging and limits',
     body: 'How much is requested at a time. Lower these if a service times out or caps its responses.',
     fields: [
@@ -81,6 +120,7 @@ const SECTIONS: { title: string; body: string; fields: FieldDef[] }[] = [
       { key: 'settlementMaxPages', label: 'Register page limit', hint: 'Stops a runaway fetch after this many pages.', kind: 'number' },
       { key: 'settlementConcurrency', label: 'Register parallel requests', hint: 'Pages fetched at the same time.', kind: 'number' },
       { key: 'featureServerPageSize', label: 'FeatureServer page size', hint: 'Rows per ArcGIS request.', kind: 'number' },
+      { key: 'grid3MaxPages', label: 'GRID3 page limit', hint: 'Stops a GRID3 extents fetch after this many pages.', kind: 'number' },
       { key: 'nameQueryChunkSize', label: 'Names per lookup', hint: 'Settlement names sent in one lookup request.', kind: 'number' },
       { key: 'outreachBufferMeters', label: 'Outreach settlement radius (m)', hint: 'Size of the area drawn around an outreach settlement point.', kind: 'number' },
       { key: 'contextBufferMeters', label: 'Context settlement radius (m)', hint: 'Size of the area drawn around a state-wide settlement point.', kind: 'number' },
@@ -103,15 +143,16 @@ const SECTIONS: { title: string; body: string; fields: FieldDef[] }[] = [
   },
 ];
 
+/** Read a value by path: a top-level key, or "<group>.<key>" for a nested group. */
 const get = (env: EnvironmentSettings, path: string): string | number => {
   const [a, b] = path.split('.');
-  return b ? (env.basemaps as any)[b] : (env as any)[a];
+  return b ? (env as any)[a][b] : (env as any)[a];
 };
 
 const setPath = (env: EnvironmentSettings, path: string, v: string | number): EnvironmentSettings => {
   const [a, b] = path.split('.');
-  if (b) return { ...env, basemaps: { ...env.basemaps, [b as keyof BasemapUrls]: v } };
-  return { ...env, [a as TopKey]: v };
+  if (b) return { ...env, [a]: { ...(env as any)[a], [b]: v } };
+  return { ...env, [a]: v };
 };
 
 const urlOk = (v: string) => /^(https?:\/\/|\/)/i.test(v.trim());
@@ -190,12 +231,25 @@ export const EnvironmentSettingsPanel: React.FC<{
 
   const renderField = (f: FieldDef) => {
     const v = get(value, f.key);
+    const text = String(v).trim();
     const ok =
       f.kind === 'url'
-        ? urlOk(String(v))
-        : f.kind === 'text'
-          ? f.optional || String(v).trim().length > 0
-          : true;
+        ? urlOk(text)
+        : f.kind === 'field'
+          ? FIELD_NAME_RE.test(text)
+          : f.kind === 'orderBy'
+            ? ORDER_BY_RE.test(text)
+            : f.kind === 'text'
+              ? f.optional || text.length > 0
+              : true;
+    const invalidText =
+      f.kind === 'url'
+        ? 'Must start with http://, https:// or /'
+        : f.kind === 'field'
+          ? 'A column name: letters, digits and underscores, not starting with a digit'
+          : f.kind === 'orderBy'
+            ? 'Column names, each optionally followed by ASC or DESC, separated by commas'
+            : 'Required';
     return (
       <InputField
         key={f.key}
@@ -206,9 +260,7 @@ export const EnvironmentSettingsPanel: React.FC<{
         placeholder={String(get(DEFAULT_ENVIRONMENT, f.key))}
         helpText={f.hint}
         error={!ok}
-        validationText={
-          ok ? undefined : f.kind === 'url' ? 'Must start with http://, https:// or /' : 'Required'
-        }
+        validationText={ok ? undefined : `${invalidText}. Until fixed, the default is used.`}
         disabled={disabled}
         onChange={({ value: next }: { value?: string }) =>
           onChange(
@@ -258,7 +310,7 @@ export const EnvironmentSettingsPanel: React.FC<{
 
       {SECTIONS.map((s) => (
         <Section key={s.title} title={s.title} body={s.body}>
-          <div className={cn('grid gap-3', s.fields.every((f) => f.kind === 'number') && 'sm:grid-cols-2')}>
+          <div className={cn('grid gap-3', s.fields.every((f) => f.kind === 'number' || f.kind === 'field' || f.kind === 'orderBy') && 'sm:grid-cols-2')}>
             {s.fields.map(renderField)}
             {s === byTitle('General') && (
               <ProgramSelect
@@ -291,7 +343,7 @@ export const EnvironmentSettingsPanel: React.FC<{
         <Button
           secondary
           disabled={disabled || allDefault}
-          onClick={() => onChange({ ...DEFAULT_ENVIRONMENT, basemaps: { ...DEFAULT_ENVIRONMENT.basemaps } })}
+          onClick={() => onChange(defaultEnvironment())}
         >
           Reset all to built-in defaults
         </Button>

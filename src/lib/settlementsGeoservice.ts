@@ -1,5 +1,9 @@
 import buffer from '@turf/buffer';
-import { getEnvironment } from './environmentSettings';
+import {
+  canonicalRegisterProps,
+  getEnvironment,
+  type FeatureServerFields,
+} from './environmentSettings';
 
 /**
  * Access to the "Settlements_in_Nigeria" GRID3 settlement-NAMES FeatureServer.
@@ -8,17 +12,43 @@ import { getEnvironment } from './environmentSettings';
  * must be queried spatially), this layer is POINT geometry with named
  * attributes — notably `set_name` (settlement name), plus wardname, lganame,
  * statename. So we can filter directly by settlement name with a SQL `where`
- * clause, which is what step 1 requires.
+ * clause, which is what step 1 requires. Those are the default column names:
+ * the ones actually queried come from Settings → Environment
+ * (featureServerFields, registerFields).
  *
  * The features are points; step 2 asks for a maplibre `fill` layer, so we
  * buffer each point into a small polygon (turf) and return a polygon
  * FeatureCollection suitable for a fill layer.
  */
 
-// Service URLs, buffer radii and page sizes come from Settings → Environment.
-const NAME_FIELD = 'set_name';
+// Service URLs, buffer radii, page sizes and the services' column names
+// (featureServerFields / registerFields) come from Settings → Environment.
 
-const NAME_FIELD_LOCAL = 'settlement';
+/** outFields for the FeatureServer: the configured name, ward, LGA, state and id columns. */
+const outFieldsOf = (f: FeatureServerFields) =>
+  Array.from(new Set([f.name, f.ward, f.lga, f.state, f.id])).join(',');
+
+/**
+ * Copy the configured FeatureServer columns onto the property names the rest
+ * of the app reads (set_name, wardname, lganame, statename, set_id), so the
+ * map popups and flagging keep working when the service's columns differ.
+ */
+function canonicalFeatureServerProps(
+  props: Record<string, unknown>,
+  f: FeatureServerFields
+): Record<string, unknown> {
+  const out = { ...props };
+  const copy = (to: string, from: string) => {
+    if (props[from] !== undefined) out[to] = props[from];
+  };
+  copy('set_name', f.name);
+  copy('wardname', f.ward);
+  copy('lganame', f.lga);
+  copy('statename', f.state);
+  copy('set_id', f.id);
+  return out;
+}
+
 
 export interface SettlementNameFeatureProps {
   set_name: string;
@@ -71,29 +101,28 @@ export async function fetchSettlementsByNameLocal(
   const out: GeoJSON.Feature[] = [];
   if (cleaned.length === 0) return { type: 'FeatureCollection', features: out };
 
+  const rf = env.registerFields;
   const scope: string[] = [];
   const ward = opts?.ward?.trim();
   const state = opts?.state?.trim();
-  if (ward) scope.push(`ward=${sqlQuote(ward)}`);
-  if (state) scope.push(`state=${sqlQuote(state)}`);
+  if (ward) scope.push(`${rf.ward}=${sqlQuote(ward)}`);
+  if (state) scope.push(`${rf.state}=${sqlQuote(state)}`);
 
   for (let i = 0; i < cleaned.length; i += chunkSize) {
     const chunk = cleaned.slice(i, i + chunkSize);
-    const inList = chunk.map((n) => sqlQuote(n)).join(',');
-    const inListOr = chunk.map((n) => `${NAME_FIELD_LOCAL} ILIKE ${sqlQuote(n)}`);
-    const filter = [`${NAME_FIELD_LOCAL} IN (${inList})`, ...scope].join(' AND ');
+    const inListOr = chunk.map((n) => `${rf.name} ILIKE ${sqlQuote(n)}`);
     const filterOr = [`(${inListOr.join(' OR ')})`, ...scope].join(' AND ');
 
     const params = new URLSearchParams({
       filter: filterOr,
     });
-//encodeURIComponent(filter)
     const res = await fetch(`${url}?${params.toString()}`, { signal: opts?.signal });
     if (!res.ok) throw new Error(`Settlements query failed: ${res.status}`);
     const fc = (await res.json()) as GeoJSON.FeatureCollection;
 
     for (const f of fc.features ?? []) {
       if (!f.geometry) continue;
+      f.properties = canonicalRegisterProps((f.properties ?? {}) as Record<string, unknown>, rf);
       if (f.geometry.type === 'Point') {
         try {
           const buffered = buffer(f as any, bufferMeters, { units: 'meters' });
@@ -143,18 +172,19 @@ export async function fetchSettlementsByName(
   const scope: string[] = [];
   const ward = opts?.ward?.trim();
   const state = opts?.state?.trim();
-  if (ward) scope.push(`UPPER(wardname) = ${sqlQuote(ward.toUpperCase())}`);
-  if (state) scope.push(`UPPER(statename) = ${sqlQuote(state.toUpperCase())}`);
+  const fs = env.featureServerFields;
+  if (ward) scope.push(`UPPER(${fs.ward}) = ${sqlQuote(ward.toUpperCase())}`);
+  if (state) scope.push(`UPPER(${fs.state}) = ${sqlQuote(state.toUpperCase())}`);
 
   for (let i = 0; i < cleaned.length; i += chunkSize) {
     const chunk = cleaned.slice(i, i + chunkSize);
     const inList = chunk.map((n) => sqlQuote(n.toUpperCase())).join(',');
-    const where = [`UPPER(${NAME_FIELD}) IN (${inList})`, ...scope].join(' AND ');
+    const where = [`UPPER(${fs.name}) IN (${inList})`, ...scope].join(' AND ');
 
     const params = new URLSearchParams({
       f: 'geojson',
       where,
-      outFields: `${NAME_FIELD},wardname,lganame,statename,set_id`,
+      outFields: outFieldsOf(fs),
       returnGeometry: 'true',
       outSR: '4326',
     });
@@ -165,6 +195,7 @@ export async function fetchSettlementsByName(
 
     for (const f of fc.features ?? []) {
       if (!f.geometry) continue;
+      f.properties = canonicalFeatureServerProps((f.properties ?? {}) as Record<string, unknown>, fs);
       if (f.geometry.type === 'Point') {
         try {
           const buffered = buffer(f as any, bufferMeters, { units: 'meters' });
@@ -220,9 +251,10 @@ export async function fetchSettlementsByState(
   const stateName = state.trim();
   if (!stateName) return { type: 'FeatureCollection', features: out };
 
-  const where = `UPPER(statename) = ${sqlQuote(stateName.toUpperCase())}`;
+  const fs = env.featureServerFields;
+  const where = `UPPER(${fs.state}) = ${sqlQuote(stateName.toUpperCase())}`;
 
-  // set_id -> already emitted. Cheap O(1) guard; also stops us paying the
+  // settlement id -> already emitted. Cheap O(1) guard; also stops us paying the
   // turf buffer cost on a duplicate we're going to throw away anyway.
   const seen = new Set<string>();
 
@@ -232,10 +264,11 @@ export async function fetchSettlementsByState(
     const params = new URLSearchParams({
       f: 'geojson',
       where,
-      outFields: `${NAME_FIELD},wardname,lganame,statename,set_id`,
+      outFields: outFieldsOf(fs),
       returnGeometry: 'true',
       outSR: '4326',
-      orderByFields: 'set_id',   //composite key:`${props.set_id}|${props.wardname}` // stable paging — without this, offsets can repeat/skip rows
+      // stable paging — without an order, offsets can repeat/skip rows
+      orderByFields: fs.orderBy,
       resultOffset: String(offset),
       resultRecordCount: String(pageSize),
     });
@@ -251,7 +284,7 @@ export async function fetchSettlementsByState(
     for (const f of features) {
       if (!f.geometry) continue;
 
-      const props = (f.properties ?? {}) as Record<string, unknown>;
+      const props = canonicalFeatureServerProps((f.properties ?? {}) as Record<string, unknown>, fs);
       const id =
         props.set_id != null
           ? String(props.set_id)

@@ -1,5 +1,9 @@
 import { sqlQuote } from './settlementsGeoservice';
-import { getEnvironment } from './environmentSettings';
+import {
+  canonicalRegisterProps,
+  getEnvironment,
+  registerProperties,
+} from './environmentSettings';
 
 /**
  * The settlement list behind each week cell of the Create Microplan grid.
@@ -23,7 +27,10 @@ import { getEnvironment } from './environmentSettings';
  *    ~15 rows on screen however many match.
  */
 
-// The register URL, page size and page cap come from Settings → Environment.
+// The register URL, page size, page cap and column names (registerFields)
+// come from Settings → Environment. Rows are read through
+// canonicalRegisterProps, so the code below always sees id / settlement /
+// ward / lga / state, whatever the register's columns are called.
 
 export interface SettlementOption {
   id: string;
@@ -57,13 +64,17 @@ const stateKey = (s: string) =>
   fold(s).replace(/^[a-z]{2}\s+/, '').replace(/\s+state$/, '').trim();
 
 async function fetchByWardName(ward: string, signal?: AbortSignal): Promise<any[]> {
-  const { settlementItemsUrl: ITEMS_URL, settlementPageSize: PAGE, settlementMaxPages: MAX_PAGES } =
-    getEnvironment();
+  const {
+    settlementItemsUrl: ITEMS_URL,
+    settlementPageSize: PAGE,
+    settlementMaxPages: MAX_PAGES,
+    registerFields: rf,
+  } = getEnvironment();
   const out: any[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
     const params = new URLSearchParams({
-      filter: `ward ILIKE ${sqlQuote(ward)}`,
-      properties: 'id,settlement,ward,lga,state',
+      filter: `${rf.ward} ILIKE ${sqlQuote(ward)}`,
+      properties: registerProperties(rf, ['id', 'name', 'ward', 'lga', 'state']),
       limit: String(PAGE),
       offset: String(page * PAGE),
     });
@@ -71,6 +82,7 @@ async function fetchByWardName(ward: string, signal?: AbortSignal): Promise<any[
     if (!res.ok) throw new Error(`Settlement lookup failed (${res.status})`);
     const fc = await res.json();
     const feats: any[] = fc.features ?? [];
+    for (const f of feats) f.properties = canonicalRegisterProps(f.properties ?? {}, rf);
     out.push(...feats);
     if (feats.length < PAGE) break;
   }

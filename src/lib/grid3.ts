@@ -11,6 +11,9 @@ import { getEnvironment } from './environmentSettings';
  * its bounding box, and query the FeatureServer for settlement blocks whose
  * geometry intersects that envelope. This works for any org-unit level (state,
  * LGA, ward, facility catchment) as long as the unit has geometry in DHIS2.
+ *
+ * The layer URL, page size, page cap and attribute names (grid3Fields; the
+ * defaults are the v4.0 names above) come from Settings → Environment.
  */
 
 export interface Grid3Settlement {
@@ -52,9 +55,11 @@ export async function fetchGrid3ByEnvelope(
   envelope: [number, number, number, number],
   opts?: { url?: string; maxPages?: number; pageSize?: number; signal?: AbortSignal }
 ): Promise<Grid3FetchResult> {
-  const url = opts?.url ?? getEnvironment().grid3ExtentsFeatureServerUrl;
-  const pageSize = opts?.pageSize ?? getEnvironment().featureServerPageSize;
-  const maxPages = opts?.maxPages ?? 10; // cap to avoid pulling all of Nigeria
+  const env = getEnvironment();
+  const url = opts?.url ?? env.grid3ExtentsFeatureServerUrl;
+  const pageSize = opts?.pageSize ?? env.featureServerPageSize;
+  const maxPages = opts?.maxPages ?? env.grid3MaxPages; // cap to avoid pulling a whole country
+  const gf = env.grid3Fields;
   const [minX, minY, maxX, maxY] = envelope;
 
   const settlements: Grid3Settlement[] = [];
@@ -65,7 +70,7 @@ export async function fetchGrid3ByEnvelope(
     const params = new URLSearchParams({
       f: 'geojson',
       where: '1=1',
-      outFields: 'block_id,extent_type,block_area_sqm,composite_class',
+      outFields: Array.from(new Set([gf.id, gf.extentType, gf.area, gf.compositeClass])).join(','),
       geometry: JSON.stringify({
         xmin: minX,
         ymin: minY,
@@ -93,12 +98,12 @@ export async function fetchGrid3ByEnvelope(
     for (const f of feats) {
       if (!f.geometry) continue;
       if (f.geometry.type !== 'Polygon' && f.geometry.type !== 'MultiPolygon') continue;
-      const p = f.properties ?? {};
+      const p = (f.properties ?? {}) as Record<string, any>;
       settlements.push({
-        id: String((p as any).block_id ?? f.id ?? `${offset}-${settlements.length}`),
-        extentType: String((p as any).extent_type ?? ''),
-        areaSqm: (p as any).block_area_sqm != null ? Number((p as any).block_area_sqm) : null,
-        compositeClass: (p as any).composite_class ?? null,
+        id: String(p[gf.id] ?? f.id ?? `${offset}-${settlements.length}`),
+        extentType: String(p[gf.extentType] ?? ''),
+        areaSqm: p[gf.area] != null ? Number(p[gf.area]) : null,
+        compositeClass: p[gf.compositeClass] ?? null,
         geometry: f.geometry as GeoJSON.Polygon | GeoJSON.MultiPolygon,
       });
     }

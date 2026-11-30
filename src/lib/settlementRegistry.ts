@@ -1,6 +1,10 @@
 import { sqlQuote } from './settlementsGeoservice';
 import { fold } from './settlementCatalog';
-import { getEnvironment } from './environmentSettings';
+import {
+  canonicalRegisterProps,
+  getEnvironment,
+  registerProperties,
+} from './environmentSettings';
 
 /**
  * The settlement register behind the Manage Settlements page: every row of the
@@ -19,9 +23,11 @@ import { getEnvironment } from './environmentSettings';
  * is a single linear scan.
  */
 
-// The register URL, page size, concurrency and page cap come from
-// Settings → Environment (settlementItemsUrl, settlementPageSize, …).
-const PROPERTIES = 'id,settlement,ward,lga,state,households,latitude,longitude,source';
+// The register URL, page size, concurrency, page cap and column names come
+// from Settings → Environment (settlementItemsUrl, settlementPageSize, …,
+// registerFields). Rows are read through canonicalRegisterProps, so the code
+// below always sees id / settlement / ward / lga / state / households /
+// latitude / longitude / source, whatever the columns are called.
 
 export type Polygonal = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 
@@ -143,7 +149,7 @@ export const isValidLat = (v: number | null): v is number => v !== null && v >= 
 export const isValidLon = (v: number | null): v is number => v !== null && v >= -180 && v <= 180;
 
 function toRecord(f: any): SettlementRecord | null {
-  const p = f?.properties ?? {};
+  const p = canonicalRegisterProps(f?.properties ?? {}, getEnvironment().registerFields) as any;
   const id = String(p.id ?? f?.id ?? '');
   if (!id) return null;
   const name = String(p.settlement ?? '').trim();
@@ -187,7 +193,9 @@ function toRecord(f: any): SettlementRecord | null {
 
 async function fetchPage(filter: string | null, offset: number, pageSize: number, signal?: AbortSignal) {
   const params = new URLSearchParams({
-    properties: PROPERTIES,
+    properties: registerProperties(getEnvironment().registerFields, [
+      'id', 'name', 'ward', 'lga', 'state', 'households', 'latitude', 'longitude', 'source',
+    ]),
     limit: String(pageSize),
     offset: String(offset),
   });
@@ -249,14 +257,15 @@ export async function fetchSettlementRegister(
   const lga = scope.lga ? ilike(scope.lga) : null;
   const ward = scope.ward ? ilike(scope.ward) : null;
   const m = matcherOf(scope);
+  const rf = getEnvironment().registerFields;
 
   const attempts: string[] = [];
   const add = (f: string | null) => {
     if (f !== null && !attempts.includes(f)) attempts.push(f);
   };
-  add(cql([['state', state], ['lga', lga], ['ward', ward]]));
-  if (ward) add(cql([['state', state], ['lga', lga]]));
-  if (lga) add(cql([['state', state]]));
+  add(cql([[rf.state, state], [rf.lga, lga], [rf.ward, ward]]));
+  if (ward) add(cql([[rf.state, state], [rf.lga, lga]]));
+  if (lga) add(cql([[rf.state, state]]));
   if (!attempts.length) attempts.push('');
 
   for (let i = 0; i < attempts.length; i++) {

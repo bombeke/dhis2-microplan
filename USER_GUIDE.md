@@ -1392,9 +1392,24 @@ services. Review them for yours:
 - **Settlement services** — the settlement register's `items.json` URL
   (pg_featureserv), and the ArcGIS FeatureServer layers for settlement names
   and GRID3 settlement extents.
-- **Paging and limits** — page sizes, the page limit, parallel requests, the
-  radius drawn around a settlement point, and how many minutes lookups are
-  cached for.
+- **Settlement names FeatureServer fields** — the layer's column names for
+  settlement name, ward, LGA, state and settlement ID (defaults `set_name`,
+  `wardname`, `lganame`, `statename`, `set_id`), and the `orderByFields` used
+  for stable paging (default `set_id`). They are used in the query's `where`
+  clause (as `UPPER(column)`), in `outFields` and in `orderByFields`.
+- **Settlement register fields** — the register's column names for
+  settlement ID, name, ward, LGA, state, households, latitude, longitude and
+  coordinate source (defaults `id`, `settlement`, `ward`, `lga`, `state`,
+  `households`, `latitude`, `longitude`, `source`). Manage Settlements, the
+  Create Microplan settlement picker and the map's outreach settlement lookup
+  all use them in their filters and in the columns they request.
+- **GRID3 settlement extents fields** — the extents layer's attribute names
+  for block ID, extent type, area and composite class (defaults `block_id`,
+  `extent_type`, `block_area_sqm`, `composite_class`), requested in
+  `outFields` and shown in the settlement block popup.
+- **Paging and limits** — page sizes, the page limits (including the GRID3
+  page limit), parallel requests, the radius drawn around a settlement point,
+  and how many minutes lookups are cached for.
 - **Map** — the initial centre and zoom, the street and satellite tile URLs
   with their attributions, the map font (glyphs) URL, and the default basemap.
 

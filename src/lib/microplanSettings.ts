@@ -6,7 +6,7 @@ import {
 } from './planSchedule';
 import {
   applyEnvironment,
-  DEFAULT_ENVIRONMENT,
+  defaultEnvironment,
   normaliseEnvironment,
   type EnvironmentSettings,
 } from './environmentSettings';
@@ -298,7 +298,7 @@ export const emptySettings = (): MicroplanSettings => ({
   reportingCycle: DEFAULT_REPORTING_CYCLE,
   gps: { ...DEFAULT_GPS_SETTINGS },
   duplicates: { ...DEFAULT_DUPLICATE_SETTINGS, attributes: [] },
-  environment: { ...DEFAULT_ENVIRONMENT, basemaps: { ...DEFAULT_ENVIRONMENT.basemaps } },
+  environment: defaultEnvironment(),
   environmentReviewedAt: '',
 });
 

@@ -33,6 +33,98 @@ export interface BasemapUrls {
   defaultBasemapId: string;
 }
 
+/**
+ * Attribute (column) names of the ArcGIS settlement-names FeatureServer layer.
+ * They are used in the `where` clause (inside UPPER(...)), in `outFields` and
+ * in `orderByFields`, so a layer with different column names can be used
+ * without a code change.
+ */
+export interface FeatureServerFields {
+  /** settlement name, e.g. set_name */
+  name: string;
+  /** ward name, e.g. wardname */
+  ward: string;
+  /** LGA name, e.g. lganame */
+  lga: string;
+  /** state name, e.g. statename */
+  state: string;
+  /** unique settlement id, e.g. set_id */
+  id: string;
+  /** orderByFields for stable paging, e.g. "set_id" or "set_id ASC" */
+  orderBy: string;
+}
+
+/**
+ * Attribute names of the GRID3 settlement-extents FeatureServer layer,
+ * requested in `outFields` and read into each settlement block.
+ */
+export interface Grid3Fields {
+  /** unique block id, e.g. block_id */
+  id: string;
+  /** extent type ("Built-up Area" | "Small Settlement Area"), e.g. extent_type */
+  extentType: string;
+  /** block area in m², e.g. block_area_sqm */
+  area: string;
+  /** composite settlement class, e.g. composite_class */
+  compositeClass: string;
+}
+
+/**
+ * Column names of the settlement register (pg_featureserv). Used in its CQL
+ * filters and `properties` lists by the map's name lookups, Manage
+ * Settlements (settlementRegistry) and the Create Microplan settlement picker
+ * (settlementCatalog).
+ */
+export interface RegisterFields {
+  /** unique settlement id, e.g. id */
+  id: string;
+  /** settlement name, e.g. settlement */
+  name: string;
+  /** ward name, e.g. ward */
+  ward: string;
+  /** LGA name, e.g. lga */
+  lga: string;
+  /** state name, e.g. state */
+  state: string;
+  /** household count, e.g. households */
+  households: string;
+  /** WGS84 latitude, e.g. latitude */
+  latitude: string;
+  /** WGS84 longitude, e.g. longitude */
+  longitude: string;
+  /** where the coordinate came from, e.g. source */
+  source: string;
+}
+
+/**
+ * Copy the configured register columns onto the property names the app reads
+ * (id, settlement, ward, lga, state, households, latitude, longitude, source),
+ * so renaming a column changes only the request, not the code reading rows.
+ */
+export function canonicalRegisterProps(
+  props: Record<string, unknown>,
+  f: RegisterFields
+): Record<string, unknown> {
+  const out = { ...props };
+  const copy = (to: string, from: string) => {
+    if (props[from] !== undefined) out[to] = props[from];
+  };
+  copy('id', f.id);
+  copy('settlement', f.name);
+  copy('ward', f.ward);
+  copy('lga', f.lga);
+  copy('state', f.state);
+  copy('households', f.households);
+  copy('latitude', f.latitude);
+  copy('longitude', f.longitude);
+  copy('source', f.source);
+  return out;
+}
+
+/** A pg_featureserv `properties` list of the given register columns. */
+export const registerProperties = (f: RegisterFields, keys: (keyof RegisterFields)[]) =>
+  Array.from(new Set(keys.map((k) => f[k]))).join(',');
+
 export interface EnvironmentSettings {
   /** Shown in permission messages and wherever the app names itself. */
   appTitle: string;
@@ -45,6 +137,14 @@ export interface EnvironmentSettings {
   settlementNamesFeatureServerUrl: string;
   /** ArcGIS FeatureServer layer of GRID3 settlement extents. */
   grid3ExtentsFeatureServerUrl: string;
+  /** column names of the settlement-names FeatureServer layer */
+  featureServerFields: FeatureServerFields;
+  /** column names of the settlement register used for name lookups */
+  registerFields: RegisterFields;
+  /** attribute names of the GRID3 settlement-extents layer */
+  grid3Fields: Grid3Fields;
+  /** Upper bound on GRID3 pages fetched for one org unit (runaway guard). */
+  grid3MaxPages: number;
 
   /** Rows per request to the settlement register. */
   settlementPageSize: number;
@@ -80,6 +180,32 @@ export const DEFAULT_ENVIRONMENT: EnvironmentSettings = {
     'https://services3.arcgis.com/BU6Aadhn6tbBEdyk/arcgis/rest/services/Settlements_in_Nigeria/FeatureServer/0',
   grid3ExtentsFeatureServerUrl:
     'https://services3.arcgis.com/BU6Aadhn6tbBEdyk/arcgis/rest/services/GRID3_NGA_settlement_extents_v4_0/FeatureServer/0',
+  featureServerFields: {
+    name: 'set_name',
+    ward: 'wardname',
+    lga: 'lganame',
+    state: 'statename',
+    id: 'set_id',
+    orderBy: 'set_id',
+  },
+  registerFields: {
+    id: 'id',
+    name: 'settlement',
+    ward: 'ward',
+    lga: 'lga',
+    state: 'state',
+    households: 'households',
+    latitude: 'latitude',
+    longitude: 'longitude',
+    source: 'source',
+  },
+  grid3Fields: {
+    id: 'block_id',
+    extentType: 'extent_type',
+    area: 'block_area_sqm',
+    compositeClass: 'composite_class',
+  },
+  grid3MaxPages: 10,
 
   settlementPageSize: 10_000,
   settlementMaxPages: 80,
@@ -118,6 +244,18 @@ const int = (v: unknown, d: number, min: number, max: number) =>
   Number.isInteger(v) ? num(v, d, min, max) : d;
 
 /**
+ * Field names go straight into SQL / CQL, so only plain identifiers
+ * (optionally dotted) are accepted; anything else falls back to the default.
+ */
+export const FIELD_NAME_RE = /^[A-Za-z_][A-Za-z0-9_.]*$/;
+/** orderByFields: a comma-separated list of identifiers, each optionally ASC/DESC. */
+export const ORDER_BY_RE = /^[A-Za-z_][A-Za-z0-9_.]*( (ASC|DESC))?(, ?[A-Za-z_][A-Za-z0-9_.]*( (ASC|DESC))?)*$/i;
+
+const field = (v: unknown, d: string, re: RegExp = FIELD_NAME_RE) =>
+  typeof v === 'string' && re.test(v.trim()) ? v.trim() : d;
+const obj = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
+
+/**
  * Coerce a stored `environment` object into a complete one. Anything missing
  * or out of range falls back to its default, field by field, so one bad value
  * typed into the DataStore Management app can't take the whole app down.
@@ -127,6 +265,12 @@ export function normaliseEnvironment(raw: unknown): EnvironmentSettings {
   const b = s.basemaps && typeof s.basemaps === 'object' ? (s.basemaps as Record<string, unknown>) : {};
   const d = DEFAULT_ENVIRONMENT;
   const db = d.basemaps;
+  const fs = obj(s.featureServerFields);
+  const dfs = d.featureServerFields;
+  const rf = obj(s.registerFields);
+  const drf = d.registerFields;
+  const gf = obj(s.grid3Fields);
+  const dgf = d.grid3Fields;
   const basemapId = str(b.defaultBasemapId, db.defaultBasemapId);
   return {
     appTitle: str(s.appTitle, d.appTitle),
@@ -135,6 +279,32 @@ export function normaliseEnvironment(raw: unknown): EnvironmentSettings {
     settlementItemsUrl: str(s.settlementItemsUrl, d.settlementItemsUrl),
     settlementNamesFeatureServerUrl: str(s.settlementNamesFeatureServerUrl, d.settlementNamesFeatureServerUrl),
     grid3ExtentsFeatureServerUrl: str(s.grid3ExtentsFeatureServerUrl, d.grid3ExtentsFeatureServerUrl),
+    featureServerFields: {
+      name: field(fs.name, dfs.name),
+      ward: field(fs.ward, dfs.ward),
+      lga: field(fs.lga, dfs.lga),
+      state: field(fs.state, dfs.state),
+      id: field(fs.id, dfs.id),
+      orderBy: field(fs.orderBy, dfs.orderBy, ORDER_BY_RE),
+    },
+    registerFields: {
+      id: field(rf.id, drf.id),
+      name: field(rf.name, drf.name),
+      ward: field(rf.ward, drf.ward),
+      lga: field(rf.lga, drf.lga),
+      state: field(rf.state, drf.state),
+      households: field(rf.households, drf.households),
+      latitude: field(rf.latitude, drf.latitude),
+      longitude: field(rf.longitude, drf.longitude),
+      source: field(rf.source, drf.source),
+    },
+    grid3Fields: {
+      id: field(gf.id, dgf.id),
+      extentType: field(gf.extentType, dgf.extentType),
+      area: field(gf.area, dgf.area),
+      compositeClass: field(gf.compositeClass, dgf.compositeClass),
+    },
+    grid3MaxPages: int(s.grid3MaxPages, d.grid3MaxPages, 1, 1000),
 
     settlementPageSize: int(s.settlementPageSize, d.settlementPageSize, 100, 100_000),
     settlementMaxPages: int(s.settlementMaxPages, d.settlementMaxPages, 1, 1000),
@@ -179,6 +349,15 @@ export function defaultedFields(env: EnvironmentSettings): string[] {
   walk(env, DEFAULT_ENVIRONMENT, '');
   return out;
 }
+
+/** A fresh copy of the defaults (nested groups included), safe to edit. */
+export const defaultEnvironment = (): EnvironmentSettings => ({
+  ...DEFAULT_ENVIRONMENT,
+  featureServerFields: { ...DEFAULT_ENVIRONMENT.featureServerFields },
+  registerFields: { ...DEFAULT_ENVIRONMENT.registerFields },
+  grid3Fields: { ...DEFAULT_ENVIRONMENT.grid3Fields },
+  basemaps: { ...DEFAULT_ENVIRONMENT.basemaps },
+});
 
 /* ---- runtime holder ---------------------------------------------------------- */
 
