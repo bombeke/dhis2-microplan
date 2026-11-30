@@ -24,7 +24,7 @@ export function useCurrentUser(): CurrentUser | undefined {
   return (data as any)?.me;
 }
 
-/** The uploaded-microplan catalogue (lightweight, for lists + filters). */
+/** @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code. Use useCreatedPlanIndex (useCreatePlan.ts). */
 export function useMicroplanIndex() {
   const engine = useDataEngine();
   return useQuery<MicroplanIndexEntry[]>({
@@ -34,7 +34,7 @@ export function useMicroplanIndex() {
   });
 }
 
-/** One full microplan, loaded on demand. */
+/** @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code. Use useCreatedPlan (useCreatePlan.ts). */
 export function useMicroplan(id: string | null) {
   const engine = useDataEngine();
   return useQuery<StoredMicroplan | null>({
@@ -44,6 +44,7 @@ export function useMicroplan(id: string | null) {
   });
 }
 
+/** @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code. The Upload page saves through planImport.ts + saveCreatedPlan. */
 export function useSaveMicroplan() {
   const engine = useDataEngine();
   const qc = useQueryClient();
@@ -55,6 +56,7 @@ export function useSaveMicroplan() {
   });
 }
 
+/** @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code. Use useDeleteCreatedPlan (useCreatePlan.ts). */
 export function useDeleteMicroplan() {
   const engine = useDataEngine();
   const qc = useQueryClient();

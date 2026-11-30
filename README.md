@@ -63,15 +63,21 @@ A few things that are easy to get wrong with this stack, already handled here:
 
 **1. Upload CSV/Excel microplan.**
 `src/lib/ingest.ts` parses CSV (PapaParse) and Excel (SheetJS) and maps messy
-real-world headers onto canonical fields via an alias table. Each week column is
-interpreted as an "active this week" flag (date, tick, or X all count).
-`buildTeamPlans` collapses rows into per-team plans, supporting *one team → many
-settlements per week* and *settlement-within-ward* containment.
+real-world headers onto canonical fields via an alias table; each week cell
+lists the settlements visited that week. `src/lib/planImport.ts` converts the
+rows into the Create Microplan structure (`lib/createdPlanStore.ts`): team
+codes → DHIS2 users, facility names → the programme's org units, settlement
+names → settlement-register ids, Week 1–5 → the month's dated week columns.
+The legacy per-team structure (`microplanStore.ts`, `buildTeamPlans`,
+`TeamPlan`) is deprecated; `lib/legacyMigration.ts` is the one-time upgrade
+that converts data stored in it (see USER_GUIDE §10.8).
 
 **2. Team codes by ward + per-team settlement map.**
-`components/TeamWardList.tsx` groups teams under their ward; hover/click reveals
-the settlements that team visits with name, population, and visit weeks, and
-selects the team. `components/MapView.tsx` draws those settlements as polygons.
+The map takes the latest Create Microplan plan for the selected programme and
+org unit, and `weekSettlementsFromPlans` (`lib/teamSettlements.ts`) groups the
+selected team's settlements by plan column; `Dhis2Map` draws them per week.
+(`components/TeamWardList.tsx` and `components/MapView.tsx` are unused legacy
+views.)
 
 **2b. Extra data columns, the data table, and per-entity profiles.**
 `src/lib/programDimensions.ts` resolves a programme's tracked-entity attributes
@@ -197,7 +203,9 @@ src/
               programDimensions + programCoordinates + analyticsEnrollments
               (program metadata -> analytics request -> points, table, profiles),
               visualizations + analyticsExport + exportRange (analytics export),
-              microplanStore + microplanSettings (dataStore persistence)
+              createdPlanStore + planImport + microplanSettings (dataStore
+              persistence), legacyMigration (one-time upgrade),
+              microplanStore (deprecated legacy uploads)
   hooks/      useOrgUnits (lazy tree), useSearchWorker (Comlink), useVisualizations,
               useProgramDimensions, useSelectedOrgUnitLayers, useTrackedEntityProfile,
               useUserPermissions, useMicroplanSettings, useUserRoles, useUserGroups

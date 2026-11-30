@@ -266,6 +266,25 @@ function normaliseDuplicates(raw: unknown): DuplicateSettings {
   };
 }
 
+/**
+ * Map preferences. `approvedPlansOnly` restricts the map to microplans that
+ * have been approved; off (the default), the map shows the most recently
+ * updated plan for its filters whatever its status.
+ */
+export interface MapSettings {
+  approvedPlansOnly: boolean;
+}
+
+export const DEFAULT_MAP_SETTINGS: MapSettings = { approvedPlansOnly: false };
+
+function normaliseMap(raw: unknown): MapSettings {
+  const src = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  return {
+    approvedPlansOnly:
+      typeof src.approvedPlansOnly === 'boolean' ? src.approvedPlansOnly : DEFAULT_MAP_SETTINGS.approvedPlansOnly,
+  };
+}
+
 export interface MicroplanSettings {
   /** Schema version, so a future migration can tell old payloads apart. */
   version: number;
@@ -280,6 +299,8 @@ export interface MicroplanSettings {
   gps: GpsSettings;
   /** Manage Duplicates preferences */
   duplicates: DuplicateSettings;
+  /** Map preferences */
+  map: MapSettings;
   /** deployment-specific service URLs, map defaults and limits */
   environment: EnvironmentSettings;
   /** ISO time an administrator confirmed `environment`; '' = still on defaults */
@@ -298,6 +319,7 @@ export const emptySettings = (): MicroplanSettings => ({
   reportingCycle: DEFAULT_REPORTING_CYCLE,
   gps: { ...DEFAULT_GPS_SETTINGS },
   duplicates: { ...DEFAULT_DUPLICATE_SETTINGS, attributes: [] },
+  map: { ...DEFAULT_MAP_SETTINGS },
   environment: defaultEnvironment(),
   environmentReviewedAt: '',
 });
@@ -338,6 +360,7 @@ export function normaliseSettings(raw: unknown): MicroplanSettings {
       : DEFAULT_REPORTING_CYCLE,
     gps: normaliseGps(src.gps),
     duplicates: normaliseDuplicates(src.duplicates),
+    map: normaliseMap(src.map),
     environment: normaliseEnvironment(src.environment),
     environmentReviewedAt:
       typeof src.environmentReviewedAt === 'string' ? src.environmentReviewedAt : '',

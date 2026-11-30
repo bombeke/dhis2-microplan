@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchSettlementsByNameLocal } from '../lib/settlementsGeoservice';
+import { fetchSettlementsByIds, fetchSettlementsByNameLocal } from '../lib/settlementsGeoservice';
 import type { WeekSettlements } from './useSelectedOrgUnitLayers';
 import { cacheMs } from '../lib/environmentSettings';
 
@@ -23,7 +23,7 @@ export function useSettlementGeoservice(weekSettlements: WeekSettlements[] | und
     .map(
       (w) =>
         `${w.week}:${w.settlements
-          .map((s) => `${s.name}~${s.ward}~${s.state}`)
+          .map((s) => `${s.registerId ?? ''}~${s.name}~${s.ward}~${s.state}`)
           .sort()
           .join('|')}`
     )
@@ -39,15 +39,28 @@ export function useSettlementGeoservice(weekSettlements: WeekSettlements[] | und
       for (const w of weekSettlements ?? []) {
         if (w.settlements.length === 0) continue;
 
-        // group by ward/state so each request is scoped to one admin area
+        const features: GeoJSON.Feature[] = [];
+
+        // Settlements chosen on the Create Microplan page carry their register
+        // id: one exact lookup, no name matching.
+        const withId = w.settlements.filter((s) => s.registerId);
+        if (withId.length) {
+          const geojson = await fetchSettlementsByIds(withId.map((s) => s.registerId!));
+          for (const f of geojson.features) {
+            f.properties = { ...(f.properties ?? {}), week: w.week };
+          }
+          features.push(...geojson.features);
+        }
+
+        // The rest are names (typed-in settlements, unresolved imports):
+        // group by ward/state so each request is scoped to one admin area.
         const groups = new Map<string, { lga?: string; ward: string; state: string; names: string[] }>();
-        for (const s of w.settlements) {
+        for (const s of w.settlements.filter((x) => !x.registerId)) {
           const k = `${s.state.toLowerCase()}|${s.ward.toLowerCase()}`;
           if (!groups.has(k)) groups.set(k, {lga: s.lga, ward: s.ward, state: s.state, names: [] });
           groups.get(k)!.names.push(s.name);
         }
 
-        const features: GeoJSON.Feature[] = [];
         for (const { ward, state, names } of groups.values()) {
           const geojson = await fetchSettlementsByNameLocal(names, { ward, state });
           for (const f of geojson.features) {

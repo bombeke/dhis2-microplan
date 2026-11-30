@@ -89,13 +89,21 @@ const LYR = {
   teamGeoserviceRadiusLine: 'team-geoservice-radius-line'
 } as const;
 
-// Per-week highlight colours (weeks 1..5) for the uploaded-settlement overlay.
+// Per-column highlight colours (weeks 1..5, or months 1..12) for the planned-settlement overlay.
 const WEEK_COLORS: Record<number, string> = {
   1: '#f97316', // orange
   2: '#22c55e', // green
   3: '#3b82f6', // blue
   4: '#a855f7', // purple
   5: '#ec4899', // pink
+  // months of a quarterly / yearly plan
+  6: '#14b8a6',
+  7: '#eab308',
+  8: '#6366f1',
+  9: '#ef4444',
+  10: '#84cc16',
+  11: '#06b6d4',
+  12: '#d946ef',
 };
 
 export const featureFromSettlement = (s: Settlement) => ({
@@ -659,7 +667,7 @@ export const Dhis2Map: React.FC<{
 
 
 
-  // ---- team-based settlement fill layer (from uploaded teamPlans) ----------
+  // ---- team-based settlement fill layer (from the Create Microplan plan) ----
   // An ADDITIONAL fill layer (distinct from the user/geoservice layer above),
   // showing settlements for the selected team, coloured by week with a stronger
   // dashed outline so it reads as a separate overlay.

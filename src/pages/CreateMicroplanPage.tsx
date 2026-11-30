@@ -362,6 +362,8 @@ export const CreateMicroplanPage: React.FC = () => {
       columns,
       rows: compactRows(gridRows),
       history: history.slice(-200),
+      // files imported into the plan (Upload page / upgrade) stay recorded
+      ...(plan?.sources ? { sources: plan.sources } : {}),
       ...patch,
     };
   };

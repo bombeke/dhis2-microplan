@@ -40,6 +40,7 @@ import { SettingsPage } from './SettingsPage';
 import { Footer } from './Footer';
 import { getEnvironment } from '../lib/environmentSettings';
 import { useMicroplanSettings } from '../hooks/useMicroplanSettings';
+import { LegacyUpgrade } from '../components/LegacyUpgrade';
 
 /**
  * Top-level shell: a branded app bar, a nav row, and a hash-routed page area.
@@ -341,6 +342,17 @@ export const AppShell: React.FC = () => {
           <GlobalSearch worker={searchWorker} />
         </div>
       )}
+
+      {/* One-time upgrade of legacy uploaded microplans; renders only for
+          administrators, and only while legacy data remains unconverted. */}
+      <LegacyUpgrade
+        isAdmin={canAdmin}
+        me={
+          permissions
+            ? { id: permissions.id, username: permissions.username, name: permissions.displayName }
+            : null
+        }
+      />
 
       {/* The environment defaults point at one deployment's services, so an
           administrator is reminded until they have confirmed them. */}

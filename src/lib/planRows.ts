@@ -59,6 +59,7 @@ export function mergeRows(
         user: u,
         cells: prev?.cells ?? {},
         note: prev?.note,
+        ...(prev?.origin ? { origin: prev.origin } : {}),
       };
     });
 
@@ -68,6 +69,7 @@ export function mergeRows(
       if (target) {
         target.cells = unassigned.cells;
         target.note = target.note ?? unassigned.note;
+        if (unassigned.origin && !target.origin) target.origin = unassigned.origin;
         used.add(unassigned.key);
       }
     }
@@ -93,6 +95,7 @@ export const compactRows = (rows: PlanRow[]): PlanRow[] =>
     for (const [k, v] of Object.entries(r.cells)) if (v.length) cells[k] = v;
     const out: PlanRow = { ...r, cells };
     if (!r.note) delete out.note;
+    if (!r.origin) delete out.origin;
     return out;
   });
 

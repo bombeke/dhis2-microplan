@@ -73,6 +73,52 @@ export function sqlQuote(v: string): string {
 }
 
 /**
+ * Settlements from the register by id — what a Create Microplan cell stores.
+ * Ids are matched on the configured register id column; numeric ids are sent
+ * unquoted so an integer column compares correctly. Points are buffered into
+ * small polygons for the map's fill layer, like the by-name lookup.
+ */
+export async function fetchSettlementsByIds(
+  ids: string[],
+  opts?: { bufferMeters?: number; signal?: AbortSignal; chunkSize?: number }
+): Promise<GeoJSON.FeatureCollection> {
+  const env = getEnvironment();
+  const rf = env.registerFields;
+  const bufferMeters = opts?.bufferMeters ?? env.outreachBufferMeters;
+  const chunkSize = opts?.chunkSize ?? env.nameQueryChunkSize;
+  const cleaned = Array.from(new Set(ids.map((i) => i.trim()).filter(Boolean)));
+  const out: GeoJSON.Feature[] = [];
+  const numeric = cleaned.every((i) => /^\d+$/.test(i));
+
+  for (let i = 0; i < cleaned.length; i += chunkSize) {
+    const chunk = cleaned.slice(i, i + chunkSize);
+    const list = chunk.map((v) => (numeric ? v : sqlQuote(v))).join(',');
+    const params = new URLSearchParams({ filter: `${rf.id} IN (${list})` });
+    const res = await fetch(`${env.settlementItemsUrl}?${params.toString()}`, { signal: opts?.signal });
+    if (!res.ok) throw new Error(`Settlements query failed: ${res.status}`);
+    const fc = (await res.json()) as GeoJSON.FeatureCollection;
+    for (const f of fc.features ?? []) {
+      if (!f.geometry) continue;
+      f.properties = canonicalRegisterProps((f.properties ?? {}) as Record<string, unknown>, rf);
+      if (f.geometry.type === 'Point') {
+        try {
+          const buffered = buffer(f as any, bufferMeters, { units: 'meters' });
+          if (buffered) {
+            buffered.properties = { ...(f.properties ?? {}) };
+            out.push(buffered as GeoJSON.Feature);
+          }
+        } catch {
+          /* skip un-bufferable */
+        }
+      } else {
+        out.push(f);
+      }
+    }
+  }
+  return { type: 'FeatureCollection', features: out };
+}
+
+/**
  * Query the settlements service for the given settlement names and return a
  * polygon FeatureCollection (points buffered to small polygons for a fill
  * layer). Names are matched case-insensitively on `set_name`. Chunks the names

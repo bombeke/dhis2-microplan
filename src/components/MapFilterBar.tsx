@@ -12,6 +12,7 @@ import { usePrograms } from '../hooks/usePrograms';
 import { flattenDimensionGroups } from '../lib/programDimensions';
 import type { SearchOption } from '../hooks/useFlexFilter';
 import type { MicroplanIndexEntry } from '../lib/microplanStore';
+import type { CreatedPlanIndexEntry } from '../lib/createdPlanStore';
 
 /**
  * The map's filter toolbar.
@@ -60,9 +61,7 @@ const Field: React.FC<{
   </div>
 );
 
-export const MapFilterBar: React.FC<{
-  index: MicroplanIndexEntry[];
-}> = ({ index }) => {
+export const MapFilterBar: React.FC = () => {
   const { mapFilters, setMapFilter, resetMapFilters, selectedDimensions, setSelectedDimensions } =
     useStore();
   const { data: dimensionGroups = [], isLoading: dimsLoading } = useProgramDimensions(
@@ -263,6 +262,30 @@ export const MapFilterBar: React.FC<{
 };
 
 /**
+ * The microplan the map draws for the current filters: the most recently
+ * updated Create Microplan plan for the selected programme and org unit. With
+ * `approvedOnly` (Settings → Map) only approved plans count; otherwise any
+ * status does. None until both filters are set.
+ */
+export function latestPlanFor(
+  index: CreatedPlanIndexEntry[],
+  f: ReturnType<typeof useStore.getState>['mapFilters'],
+  opts: { approvedOnly?: boolean } = {}
+): CreatedPlanIndexEntry | null {
+  if (!f.orgUnitId || !f.programId) return null;
+  let best: CreatedPlanIndexEntry | null = null;
+  for (const e of index) {
+    if (e.orgUnitId !== f.orgUnitId || e.programId !== f.programId) continue;
+    if (opts.approvedOnly && e.status !== 'APPROVED') continue;
+    if (!best || e.updatedAt > best.updatedAt) best = e;
+  }
+  return best;
+}
+
+/**
+ * @deprecated Legacy uploaded-microplan catalogue (`MicroplanIndexEntry`). The
+ * map now uses `latestPlanFor` over the Create Microplan catalogue.
+ *
  * Pure filter predicate shared by the map page.
  *
  * When `orgUnitPaths` is supplied (id -> "/root/.../id" path from the cached
@@ -294,6 +317,7 @@ export function filterIndex(
   });
 }
 
+/** @deprecated Legacy uploaded-microplan catalogue; see `latestPlanFor`. */
 export const getLatestMicroPlan = (data: MicroplanIndexEntry[], f: ReturnType<typeof useStore.getState>['mapFilters'] ): MicroplanIndexEntry[] => {
   
   const latest = Object.values(

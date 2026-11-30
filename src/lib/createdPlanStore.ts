@@ -60,6 +60,26 @@ export interface CellItem {
 }
 
 /**
+ * Where a row came from when it was not entered on the Create Microplan page:
+ * a spreadsheet uploaded on the Upload page, or a legacy upload converted by
+ * the one-time upgrade. It keeps the spreadsheet's own text, because a team
+ * code or facility name that could not be matched to a DHIS2 user or org unit
+ * would otherwise be lost, and because the map needs the ward / state names
+ * the settlement service knows.
+ */
+export interface PlanRowOrigin {
+  source: 'upload' | 'migration';
+  fileName: string;
+  teamCode: string;
+  facilityName: string;
+  ward: string;
+  lga?: string;
+  state: string;
+  /** settlements listed without a week (old sheets with a settlement column only) */
+  unscheduled?: string[];
+}
+
+/**
  * One grid row: a facility and one of the users assigned to it (a facility
  * with three users is three rows; with none, one row with `user: null`).
  */
@@ -71,6 +91,22 @@ export interface PlanRow {
   user: UserRef | null;
   cells: Record<string, CellItem[]>; // column key -> settlements
   note?: string; // reviewer's note
+  /** set when the row was imported from a spreadsheet (see PlanRowOrigin) */
+  origin?: PlanRowOrigin;
+}
+
+/** A file whose rows were imported into this plan. */
+export interface PlanSource {
+  kind: 'upload' | 'migration';
+  fileName: string;
+  importedAt: string;
+  importedBy: UserRef;
+  /** id of the legacy `plan:<id>` key, for migrated uploads */
+  legacyId?: string;
+  /** who uploaded the legacy file, and when (migrated uploads only) */
+  uploadedBy?: string;
+  uploadedAt?: string;
+  rowCount: number;
 }
 
 export interface HistoryEntry {
@@ -94,6 +130,8 @@ export interface CreatedPlanIndexEntry {
   updatedBy: UserRef;
   reviewer?: UserRef | null;
   rowCount: number;
+  /** file names imported into the plan, for the Microplans list */
+  sourceFiles?: string[];
 }
 
 export interface CreatedPlan extends CreatedPlanIndexEntry {
@@ -102,6 +140,8 @@ export interface CreatedPlan extends CreatedPlanIndexEntry {
   columns: PlanColumn[];
   rows: PlanRow[];
   history: HistoryEntry[];
+  /** spreadsheets imported into this plan (Upload page, or the upgrade) */
+  sources?: PlanSource[];
 }
 
 type Engine = { query: (q: unknown) => Promise<any>; mutate: (m: unknown) => Promise<any> };
@@ -150,6 +190,7 @@ const toIndexEntry = (p: CreatedPlan): CreatedPlanIndexEntry => ({
   updatedBy: p.updatedBy,
   reviewer: p.reviewer ?? null,
   rowCount: p.rows.length,
+  ...(p.sources?.length ? { sourceFiles: p.sources.map((s) => s.fileName) } : {}),
 });
 
 /** Thrown when someone else saved the plan after we loaded it. */

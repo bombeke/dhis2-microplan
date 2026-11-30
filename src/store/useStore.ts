@@ -13,7 +13,9 @@ import {
 
 interface AppState {
   // ingestion
+  /** @deprecated legacy uploaded-microplan structure; unused */
   teamPlans: TeamPlan[];
+  /** @deprecated legacy uploaded-microplan structure; unused */
   setTeamPlans: (p: TeamPlan[]) => void;
 
   // geometry
@@ -48,7 +50,8 @@ interface AppState {
   setMapFilter: <K extends keyof MapFilters>(key: K, value: MapFilters[K]) => void;
   resetMapFilters: () => void;
 
-  // which uploaded microplans are active on the map
+  // @deprecated: which legacy uploaded microplans are active on the map. The
+  // map now shows the latest Create Microplan plan for its filters.
   activeMicroplanIds: string[];
   setActiveMicroplanIds: (ids: string[]) => void;
   toggleMicroplan: (id: string) => void;

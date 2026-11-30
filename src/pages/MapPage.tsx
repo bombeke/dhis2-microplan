@@ -1,21 +1,18 @@
-import React, { useEffect, useMemo } from 'react';
-import { useDataEngine } from '@dhis2/app-runtime';
-import { useQueries } from '@tanstack/react-query';
+import React, { useMemo } from 'react';
 import { Checkbox } from '@dhis2/ui';
 import { useStore } from '../store/useStore';
-import { useMicroplanIndex } from '../hooks/useMicroplans';
-import { loadMicroplan } from '../lib/microplanStore';
-import type { StoredMicroplan } from '../lib/microplanStore';
-import { weekSettlementsFromTeamPlans } from '../lib/teamSettlements';
-import type { FlagResult, TeamPlan } from '../types';
-import { MapFilterBar, filterIndex, getLatestMicroPlan } from '../components/MapFilterBar';
+import { useCreatedPlan, useCreatedPlanIndex } from '../hooks/useCreatePlan';
+import { useMicroplanSettings } from '../hooks/useMicroplanSettings';
+import { DEFAULT_GPS_SETTINGS } from '../lib/microplanSettings';
+import { weekSettlementsFromPlans } from '../lib/teamSettlements';
+import type { FlagResult } from '../types';
+import { MapFilterBar, latestPlanFor } from '../components/MapFilterBar';
 import { Dhis2Map, type MicroplanLayerData } from '../components/Dhis2Map';
 import { LayerControl } from '../components/LayerControl';
 import { CoordinateLayerControl } from '../components/CoordinateLayerControl';
 import { AnalyticsDataPanel } from '../components/AnalyticsDataPanel';
 import { getBasemap } from '../lib/basemaps';
 import { flagPoints,  settlementsFrom } from '../lib/flagging';
-import { useOrgUnitPaths } from '../hooks/useOrgUnits';
 import { useSelectedOrgUnitLayers } from '../hooks/useSelectedOrgUnitLayers';
 import { useSettlementGeoservice } from '../hooks/useSettlementGeoservice';
 import { useMapTeams } from '../hooks/useUsers';
@@ -23,16 +20,18 @@ import { useIsNarrow } from '../hooks/useIsNarrow';
 import { cn } from '../lib/ui';
 
 /**
- * Map page. The catalogue is filtered (user/period/level/org unit); the
- * resulting microplans are loaded in full and, for each, we pull DHIS2
+ * Map page. The Create Microplan catalogue is filtered by programme and org
+ * unit; the latest matching microplan is loaded in full and, for each, we pull DHIS2
  * tracker/event points for its org unit + period and flag them against the
  * microplan's own assigned settlements. Everything is handed to Dhis2Map,
  * which renders one set of maplibre-gl layers per microplan.
  */
 export const MapPage: React.FC<{ program?: string }> = ({ program: programProp }) => {
-  const engine = useDataEngine();
-  const { data: index = [] } = useMicroplanIndex();
-  const { mapFilters, activeMicroplanIds, setActiveMicroplanIds, basemapId, overlays,
+  // Microplans are the Create Microplan plans (created on that page, imported
+  // on the Upload page, or converted from legacy uploads by the upgrade).
+  const { data: index = [] } = useCreatedPlanIndex();
+  const { data: settings } = useMicroplanSettings();
+  const { mapFilters, basemapId, overlays,
     hiddenCoordinateDims, selectedDimensions, hiddenWeeks, toggleWeek } = useStore();
   // same cached, org-unit-filtered list the Team picker uses
   const { users: teams } = useMapTeams(mapFilters.orgUnitId);
@@ -57,20 +56,12 @@ export const MapPage: React.FC<{ program?: string }> = ({ program: programProp }
 
   // The selected TEAM CODE is the selected user's username — e.g. a user shown
   // as "kabad (DHK-ID)" yields team code "DHK-ID". Preserve original case so it
-  // matches teamPlans[].teamCode; matching itself is case-insensitive.
+  // matches a plan row's user (or an imported row's sheet team code);
+  // matching itself is case-insensitive.
   const selectedTeamCode = useMemo(() => {
     if (!mapFilters.uploadedById) return null;
     return selectedUser?.username || null;
   }, [mapFilters.uploadedById, selectedUser]);
-
-  // Descendant-aware org filtering needs the path of each uploaded microplan's
-  // org unit (plus the selected unit) - a small, targeted fetch.
-  const pathIds = useMemo(() => {
-    const ids = index.map((e) => e.orgUnitId);
-    if (mapFilters.orgUnitId) ids.push(mapFilters.orgUnitId);
-    return ids;
-  }, [index, mapFilters.orgUnitId]);
-  const { data: orgUnitPaths = new Map<string, string>() } = useOrgUnitPaths(pathIds);
 
   // Selected-org-unit overlays: GRID3 settlements (spatial), uploaded
   // settlements highlighted by week, and DHIS2 event coordinates (clustered).
@@ -107,53 +98,31 @@ export const MapPage: React.FC<{ program?: string }> = ({ program: programProp }
     };
   }, [selectedLayers, hiddenCoordinateDims]);
 
-  // catalogue after filters
-  const filtered = useMemo(
-    () => filterIndex(index, mapFilters, orgUnitPaths),
-    [index, mapFilters, orgUnitPaths]
+  // The plan drawn on the map: the most recently saved one for the selected
+  // programme and org unit (as the latest upload was, before the upgrade).
+  // Settings → Map can restrict this to approved plans.
+  const approvedOnly = settings?.map.approvedPlansOnly ?? false;
+  const latestEntry = useMemo(
+    () => latestPlanFor(index, mapFilters, { approvedOnly }),
+    [index, mapFilters, approvedOnly]
   );
+  // a plan exists for the filters but none is approved yet → say so
+  const hiddenUnapproved =
+    approvedOnly && !latestEntry && !!latestPlanFor(index, mapFilters);
+  const planQ = useCreatedPlan(latestEntry?.id ?? null);
+  const plan = planQ.data ?? null;
 
-  // default: when nothing explicitly toggled, show everything that passes filters
-  useEffect(() => {
-    if (activeMicroplanIds.length === 0 && filtered.length > 0) {
-      setActiveMicroplanIds(filtered.map((e) => e.id));
-    }
-  }, [filtered, activeMicroplanIds.length, setActiveMicroplanIds]);
-
-  const latestMicroplan = useMemo(
-    () => getLatestMicroPlan(index, mapFilters),
-    [index, mapFilters]
-  );
-
-  // load each active microplan in full (cached per id)
-  const planQueries = useQueries({
-    queries: latestMicroplan.map((e) => ({
-      queryKey: ['microplan', e.id],
-      queryFn: () => loadMicroplan(engine as any, e.id),
-      staleTime: 60_000,
-    })),
-  });
-
-
-  // Aggregate team plans across the loaded microplans → team-code options for
-  // the "All Teams" field, and the week-grouped settlement NAMES for the
-  // selected team (settlement names are extracted from the visit keys).
-  const allTeamPlans = useMemo(() => {
-    const plans: TeamPlan[] = [];
-    for (const q of planQueries) {
-      const p = q?.data as StoredMicroplan | undefined;
-      if (p?.teamPlans) plans.push(...p.teamPlans);
-    }
-    return plans;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planQueries.map((q) => q?.data?.uploadedAt).join(',')]);
-
+  // Week-grouped settlements for the selected team (user), one bucket per
+  // plan column.
   const teamWeekSettlements = useMemo(
     () =>
-      selectedTeamCode
-        ? weekSettlementsFromTeamPlans(allTeamPlans, { teamCode: selectedTeamCode })
+      selectedTeamCode && plan
+        ? weekSettlementsFromPlans([plan], {
+            username: selectedTeamCode,
+            levels: settings?.gps ?? DEFAULT_GPS_SETTINGS,
+          })
         : [],
-    [allTeamPlans, selectedTeamCode]
+    [plan, selectedTeamCode, settings?.gps]
   );
 
   // fetch geoservice geojson for the team-derived settlement names, then merge
@@ -183,19 +152,12 @@ export const MapPage: React.FC<{ program?: string }> = ({ program: programProp }
     () => (eventPoints ? flagPoints(eventPoints, settlements, noTeams) : []),
     [eventPoints, settlements, noTeams]
   );
-  const microplanIds = useMemo(
-      () => latestMicroplan.map((e) => e.id).join(','),
-      [latestMicroplan]
-    );
   const microplans: MicroplanLayerData[] = useMemo(
-    () => latestMicroplan.map((e) => ({ 
-      id: e.id, 
-      flags 
-    })),
-    [microplanIds, flags]
+    () => (latestEntry ? [{ id: latestEntry.id, flags }] : []),
+    [latestEntry, flags]
   );
- 
-  const loading = planQueries.some((q) => q.isLoading) || selectedFetching;
+
+  const loading = planQ.isLoading || selectedFetching;
 
   const flaggedCount = useMemo(
     () => microplans.reduce((n, m) => n + m.flags.filter((f) => !f.inside).length, 0),
@@ -239,7 +201,7 @@ export const MapPage: React.FC<{ program?: string }> = ({ program: programProp }
 
   return (
     <div className="flex flex-col gap-3 p-3 sm:p-4 lg:p-5">
-      <MapFilterBar index={index} />
+      <MapFilterBar />
 
       {showStats && (
         /* Scrolls sideways on a phone instead of wrapping into four rows that
@@ -273,6 +235,12 @@ export const MapPage: React.FC<{ program?: string }> = ({ program: programProp }
           {loading && (
             <span className="self-center whitespace-nowrap px-1 text-xs italic text-muted">
               Loading map layers…
+            </span>
+          )}
+          {hiddenUnapproved && (
+            <span className="self-center px-1 text-xs text-muted">
+              A microplan exists for this programme and org unit but isn’t approved yet; the map only shows
+              approved microplans.
             </span>
           )}
         </div>
@@ -325,7 +293,7 @@ export const MapPage: React.FC<{ program?: string }> = ({ program: programProp }
                   className="inline-block size-2.5 rounded-sm"
                   style={{ background: WEEK_LEGEND_COLORS[ws.week] ?? '#f59e0b' }}
                 />
-                W{ws.week} ({ws.settlements.length})
+                {ws.label ?? `W${ws.week}`} ({ws.settlements.length})
               </label>
             ))}
           </div>
@@ -343,10 +311,18 @@ export const MapPage: React.FC<{ program?: string }> = ({ program: programProp }
   );
 };
 
+// keep in step with WEEK_COLORS in Dhis2Map.tsx (weeks 1..5, months up to 12)
 const WEEK_LEGEND_COLORS: Record<number, string> = {
   1: '#f97316',
   2: '#22c55e',
   3: '#3b82f6',
   4: '#a855f7',
   5: '#ec4899',
+  6: '#14b8a6',
+  7: '#eab308',
+  8: '#6366f1',
+  9: '#ef4444',
+  10: '#84cc16',
+  11: '#06b6d4',
+  12: '#d946ef',
 };

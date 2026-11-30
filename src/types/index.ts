@@ -26,13 +26,19 @@ export interface Settlement {
   state: string;
   lga?: string;
   population?: number;
+  /** settlement register id, when known — looked up by id instead of by name */
+  registerId?: string;
   source: GeoSourceKind;
   geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon;
   centroid: Coord;
   bbox?: GeoJSON.BBox;
 }
 
-/** A team's plan: which settlements it visits, and in which weeks. */
+/**
+ * @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code.
+ *
+ * A team's plan: which settlements it visits, and in which weeks.
+ */
 export interface TeamPlan {
   teamCode: string;
   ward: string;

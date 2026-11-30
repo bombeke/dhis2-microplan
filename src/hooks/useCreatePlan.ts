@@ -30,7 +30,7 @@ export interface PlanFacility extends OrgUnitRef {
  * the set sits beneath it. On a normal hierarchy that is the facility level,
  * but it also copes with programmes attached at mixed levels.
  */
-async function fetchPlanFacilities(
+export async function fetchPlanFacilities(
   engine: Engine,
   orgUnitId: string,
   programId: string

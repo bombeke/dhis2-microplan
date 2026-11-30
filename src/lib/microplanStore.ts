@@ -1,6 +1,17 @@
 import type { TeamPlan, Settlement } from '../types';
 
 /**
+ * DEPRECATED (legacy uploaded-microplan storage).
+ *
+ * Uploaded microplans are now stored in the Create Microplan structure
+ * (createdPlanStore.ts: created-index / created:<id>); the Upload page writes
+ * there through planImport.ts. The legacy keys below are read only by the
+ * one-time upgrade (legacyMigration.ts), which converts them, and are kept
+ * afterwards as a backup. Everything legacy here is marked @deprecated.
+ *
+ * Still current and shared by every store in the namespace: NAMESPACE,
+ * isMissing and putKey.
+ *
  * Persistence for uploaded microplans in the DHIS2 dataStore.
  *
  * Layout (namespace: `microplan`):
@@ -14,12 +25,18 @@ import type { TeamPlan, Settlement } from '../types';
  */
 
 export const NAMESPACE = 'microplan';
+/** @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code. */
 export const INDEX_KEY = 'index';
+/** @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code. */
 export const planKey = (id: string) => `plan:${id}`;
 
 type Engine = { query: (q: unknown) => Promise<any>; mutate: (m: unknown) => Promise<any> };
 
-/** Catalogue row — everything the list view and map filters need, no geometry. */
+/**
+ * @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code.
+ *
+ * Catalogue row — everything the list view and map filters need, no geometry.
+ */
 export interface MicroplanIndexEntry {
   id: string;
   fileName: string;
@@ -39,7 +56,9 @@ export interface MicroplanIndexEntry {
   settlementCount: number;
 }
 
-/** Full payload stored under plan:<id>. */
+/** @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code.
+ *
+ * Full payload stored under plan:<id>. */
 export interface StoredMicroplan extends MicroplanIndexEntry {
   teamPlans: TeamPlan[];
   // Settlement geometry is optional: large GRID3 polygon sets can be re-fetched
@@ -52,6 +71,8 @@ export const isMissing = (e: any) =>
   e?.details?.httpStatusCode === 404 || /not found|404/i.test(e?.message ?? '');
 
 /**
+ * @deprecated Only used by the legacy `findMicroplansByTeam`.
+ *
  * A team label is shown to the user as `Name (username)` — e.g. `XXDGHH (usernameA)`.
  * The bracketed token is the username, which is also the DHIS2 teamCode used in
  * teamPlans. Pull it out (falling back to the whole trimmed string when there
@@ -62,7 +83,7 @@ export function usernameFromTeamLabel(label: string): string {
   return (m ? m[1] : label).trim();
 }
 
-/** A single catalogue hit: which dataStore key to open, and who uploaded it. */
+/** @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code. */
 export interface MicroplanLookup {
   id: string; // dataStore key → dataStore/microplan/plan:<id>
   uploadedById: string;
@@ -71,6 +92,8 @@ export interface MicroplanLookup {
 }
 
 /**
+ * @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code.
+ *
  * Step 1 of the issue: extract the username from a selected team (e.g.
  * `XXDGHH (usernameA)` → `usernameA`), search `dataStore/microplan/index`, and
  * return the matching `id` + `uploadedById`. `id` is the key to fetch the full
@@ -98,7 +121,9 @@ export async function findMicroplansByTeam(
     }));
 }
 
-/** Read the catalogue. Returns [] when the namespace/key doesn't exist yet. */
+/** @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code.
+ *
+ * Read the catalogue. Returns [] when the namespace/key doesn't exist yet. */
 export async function readIndex(engine: Engine): Promise<MicroplanIndexEntry[]> {
   try {
     const res: any = await engine.query({
@@ -111,6 +136,7 @@ export async function readIndex(engine: Engine): Promise<MicroplanIndexEntry[]> 
   }
 }
 
+/** @deprecated legacy catalogue writer */
 async function writeIndex(engine: Engine, entries: MicroplanIndexEntry[], create: boolean) {
   await engine.mutate({
     resource: `dataStore/${NAMESPACE}/${INDEX_KEY}`,
@@ -138,7 +164,9 @@ export async function putKey(engine: Engine, key: string, data: unknown) {
   return exists;
 }
 
-/** Save an uploaded microplan: full payload + catalogue entry. */
+/** @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code.
+ *
+ * Save an uploaded microplan: full payload + catalogue entry. */
 export async function saveMicroplan(engine: Engine, plan: StoredMicroplan): Promise<void> {
   await putKey(engine, planKey(plan.id), plan);
 
@@ -172,7 +200,9 @@ export async function saveMicroplan(engine: Engine, plan: StoredMicroplan): Prom
   await writeIndex(engine, next, !indexExisted && !existed);
 }
 
-/** Load one full microplan by id. */
+/** @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code.
+ *
+ * Load one full microplan by id. */
 export async function loadMicroplan(
   engine: Engine,
   id: string
@@ -188,7 +218,9 @@ export async function loadMicroplan(
   }
 }
 
-/** Delete a microplan and drop it from the catalogue. */
+/** @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code.
+ *
+ * Delete a microplan and drop it from the catalogue. */
 export async function deleteMicroplan(engine: Engine, id: string): Promise<void> {
   try {
     await engine.mutate({

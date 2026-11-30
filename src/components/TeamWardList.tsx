@@ -6,6 +6,7 @@ import type { TeamPlan } from '../types';
  * Teams grouped by ward. Each team row reveals (hover/click) the settlements
  * it visits; selecting a team drives the map to its assigned polygons.
  */
+/** @deprecated Renders the legacy `TeamPlan` structure; not used anywhere. */
 export const TeamWardList: React.FC<{ plans: TeamPlan[] }> = ({ plans }) => {
   const { selectedTeam, selectTeam, settlements } = useStore();
   const [filter, setFilter] = useState('');

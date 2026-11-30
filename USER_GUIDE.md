@@ -31,7 +31,7 @@ an administrator's screen and a field user's.
 | **Create Microplan** | Build a microplan in the app, week by week, and send it for review (needs create or review rights) |
 | **Manage Settlements** | Check every settlement's GPS and polygon, fill the gaps from a map or by hand, review the changes and sync them to the settlement register (needs a GPS authority) |
 | **Manage Duplicates** | Find tracked entities registered more than once, compare their full profiles, merge them by hand and have the merges approved (needs a duplicates authority) |
-| **Microplans** | The catalogue of uploaded microplans (previously "Files") |
+| **Microplans** | The catalogue of all microplans — created, uploaded, or converted (previously "Files") |
 | **Upload** | Add a new microplan from CSV/Excel (needs upload rights) |
 | **Export** | Download the data behind a saved DHIS2 visualization as CSV or JSON |
 | **Settings** | Who can do what in this app (administrators only) |
@@ -153,22 +153,40 @@ across many weeks, and a settlement can belong to multiple teams.
 3. Fill in the three required fields that appear once a file is parsed:
    - **Activity / program** — the DHIS2 tracker program this microplan
      belongs to. Every upload must be linked to a program.
-   - **Reporting period** — the outreach round/month this plan covers.
+   - **Month** — the month this plan covers. The sheet's Week 1–5 columns
+     become that month's dated week columns (§4.3).
    - **Organisation unit** — the org unit (e.g. State or LGA) the plan sits
      under. Use the expandable tree to drill down; click a name to select it.
 
     ![Microplanning Upload Save](public/images/screenshot_uploadsave.png)
 
-4. Click **Save to dataStore**. The app resolves settlement boundaries for
-   every ward in the file (using the configured settlement-geometry source —
-   GRID3/ArcGIS, PMTiles, or DHIS2 org-unit geometry) before saving.
-5. A confirmation message shows the number of teams and settlements saved.
-   The **Save to dataStore** button stays disabled until a program is
-   selected — if you see "Select a program to enable saving," go back and
-   pick one.
+4. Click **Save microplan**. The sheet is turned into a Create Microplan
+   plan (§4) for that programme, org unit and month:
+   - each **team code** is matched to the DHIS2 user with that username;
+   - each **health facility** is matched by name to the programme's facilities
+     under the org unit;
+   - each **settlement** is matched by name to the settlement register within
+     the facility's ward;
+   - the result is one row per facility and user, with the settlements in the
+     week columns.
 
-Uploaded microplans are stored in the DHIS2 **dataStore**, so they're
-available to every user of the app on this instance, not just you.
+   Nothing is dropped when a match fails: an unknown team code leaves the row
+   unassigned, an unknown facility is kept under its own name, and an unknown
+   settlement is kept by name. The sheet's original team code, facility, ward
+   and state are stored with each row.
+5. A confirmation message says how many rows were added or replaced and lists
+   anything that could not be matched. The **Save microplan** button stays
+   disabled until a program is selected.
+
+If a plan already exists for the same programme, org unit and month, the
+sheet's rows replace that plan's rows for the same facility and user, and the
+other rows are kept. A plan that is awaiting review or approved can't be
+changed: the upload is refused until it is sent back. A new plan starts as a
+**Draft**. Open it on the Create Microplan page (or from **Microplans**, §7)
+to check it, then submit it for review as usual.
+
+Microplans are stored in the DHIS2 **dataStore** (§4.9), so they're available
+to every user of the app on this instance, not just you.
 
 ---
 
@@ -373,13 +391,18 @@ accented names intact.
 
 ### 4.9 Where created microplans are stored
 
-Created microplans live in the same `microplan` dataStore namespace as
-uploaded ones, under their own keys:
+All microplans — built on this page, imported on the Upload page, or
+converted from the previous version's uploads (§10.9) — live in the
+`microplan` dataStore namespace under:
 
-- `created-index` — the catalogue shown before you pick filters;
+- `created-index` — the catalogue (the Microplans page and the map read it);
 - `created:<programme>_<org unit>_<period>` — the full plan: its rows and
-  selected settlements, review notes, reviewer, and a history of who saved,
-  submitted, approved or sent it back, and when.
+  selected settlements, review notes, reviewer, a history of who saved,
+  submitted, approved or sent it back and when, and the files imported into
+  it.
+
+The previous version's keys (`index`, `plan:<id>`) are deprecated. The app no
+longer reads them, except for the one-time upgrade.
 
 ---
 
@@ -813,22 +836,24 @@ written to DHIS2.
 
 ---
 
-## 7. Managing uploaded microplans (Microplans page)
+## 7. Managing microplans (Microplans page)
 
-Go to **Microplans** to see every microplan anyone has uploaded: file name,
-program, period, org unit, level, team/settlement counts, who uploaded it,
-and when.
+Go to **Microplans** to see every microplan, newest first: programme, period,
+org unit, status, number of rows, **source** (the uploaded file(s) it was
+imported from, or *Created in app*), who created it, and when it was last
+updated.
 
-- **Show on map** — activates that microplan as a layer on the Map page and
-  takes you there. A row already shown reads **On map ✓**.
-- **Delete** — removes the microplan permanently (you'll be asked to
-  confirm). Only visible if you hold `F_DELETE_MICROPLAN` (or `ALL`).
-- **+ Upload new** — shortcut to the Upload page.
+- **Open** — opens the plan on the Create Microplan page. Shown if you can
+  create or review microplans.
+- **Show on map** — sets the map's programme and org unit to the plan's and
+  takes you there.
+- **Delete** — removes a plan that is still a draft or sent back (you'll be
+  asked to confirm). Only visible if you hold `F_DELETE_MICROPLAN` (or `ALL`).
+- **+ Upload new** — shortcut to the Upload page (with `F_ADD_MICROPLAN`).
 
 ![Microplanning Files](public/images/screenshot_fileview.png)
 
-If nothing has been uploaded yet, the page tells you so and points you to
-**Upload new**.
+If there are no microplans yet, the page says so.
 
 ---
 
@@ -940,7 +965,9 @@ is open.
 On the map itself:
 
 - **Settlement polygons** — the boundaries of settlements assigned to the
-  visible teams.
+  selected team in the microplan for the chosen programme and org unit: the
+  most recently updated one, or the most recently updated **approved** one
+  when an administrator has switched that on (§10.7).
 - **Visit points** — clustered markers for the tracker/event data pulled from
   DHIS2 for the selected programme, org unit, and period. Clicking a cluster
   zooms into it.
@@ -950,8 +977,9 @@ On the map itself:
   ![Microplanning Uploading](public/images/screenshot_points.png)
 
 - **Outreach weeks panel** — when a team is selected, a panel in the
-  bottom-left lists one colour-coded chip per week that team has assignments
-  for (W1–W5), each showing how many settlements are due that week. Every chip
+  bottom-left lists one colour-coded chip per plan column that team has
+  assignments in (Week 1–5 of a monthly plan, or the months of a quarterly
+  or yearly one), each showing how many settlements are due then. Every chip
   has its own checkbox, ticked by default: untick a week to hide its settlement
   shading, tick it again to bring it back — handy for isolating one week's
   outreach area without losing the others.
@@ -1266,14 +1294,16 @@ Everything on the page edits one draft. Nothing takes effect until you press
 ### 10.1 What is stored, and where
 
 Your choices are saved to the DHIS2 dataStore under the key
-`microplan/settings`. That key holds six things:
+`microplan/settings`. That key holds, among other things:
 
 - which microplan authorities each **user role** confers,
 - which microplan authorities each **user group** confers,
 - which **users** the app should treat as members of a user group,
 - the **reporting cycle** used by Create Microplan (§10.4),
 - the **GPS places** switches used by Manage Settlements (§10.5),
-- the **Duplicates** attributes and switches used by Manage Duplicates (§10.6).
+- the **Duplicates** attributes and switches used by Manage Duplicates (§10.6);
+- the **Map** switch deciding which microplans the map shows (§10.7);
+- the **Environment** values: service URLs, map defaults and limits (§10.8).
 
 Because it lives in the dataStore rather than in DHIS2 metadata, saving here
 never edits a user role, a user group, or a user account. It only tells *this
@@ -1379,7 +1409,21 @@ an authority, exactly like the GPS switches:
 unit at this level (default 3), so reviewers in different areas never write
 the same key. Changing it affects new records only.
 
-### 10.7 Environment
+### 10.7 Map
+
+**Only show approved microplans on the map** decides which microplan the Map
+page draws for the selected programme and org unit:
+
+- **Off** (the default) — the most recently updated microplan, whatever its
+  status, drafts included.
+- **On** — the most recently updated **approved** microplan. Drafts, plans
+  sent back and plans awaiting review are ignored. When a microplan exists but
+  none is approved yet, the summary strip above the map says so.
+
+The outreach settlements and the out-of-bounds flags both come from that
+microplan, so switching this on means the map only reflects reviewed plans.
+
+### 10.8 Environment
 
 The values that depend on where the app is deployed. Each one starts at a
 built-in default, but those defaults point at one particular deployment's
@@ -1421,7 +1465,35 @@ After you save a change, cached lookups are fetched again from the new
 services. A map that is already open keeps its starting position until the
 page is reloaded.
 
-### 10.8 Your access
+### 10.9 One-time upgrade of uploaded microplans
+
+The previous version stored uploaded microplans in a different format. When
+you install this version on an instance that has such uploads, administrators
+see a **Microplan data upgrade needed** notice at the top of every page.
+Until the upgrade runs, the map and the Microplans page don't show those
+uploads.
+
+Click **Review and upgrade…** to see the uploads waiting, then **Run upgrade**:
+
+- each upload becomes rows of the Create Microplan plan for its programme,
+  org unit and month. If the upload had no month, the month it was uploaded
+  in is used. Team codes, facilities and settlements are matched as on the
+  Upload page (§3.2), and anything unmatched is kept by name;
+- several uploads for the same plan are combined, later uploads winning;
+- a plan already built on the Create Microplan page only receives rows it
+  doesn't have, so nothing entered there is overwritten;
+- a plan that is awaiting review or approved is left unchanged, and its
+  uploads are reported as skipped;
+- converted plans start as **Drafts**, created by the original uploader.
+
+The dialog reports what was converted, skipped or not matched. If anything
+failed (for example, a network error), the notice stays and **Run again**
+continues where it stopped. Once every upload is converted, the upgrade
+switches itself off for good. On a fresh install with no old uploads, it
+never appears. The old data is not deleted. Its progress is recorded in the
+dataStore key `microplan/upgrades`.
+
+### 10.10 Your access
 
 A read-only summary of how your own access resolves: the account you're signed
 in as, your user roles, the groups you count as a member of, and — for every
@@ -1509,7 +1581,9 @@ access appears as soon as the affected user reloads the app.
 | "Someone else saved this microplan" | A colleague saved the same plan after you opened it. Load theirs to see their changes, or overwrite with yours if you're sure. |
 | "Select a program to enable saving" on Upload | Pick an Activity/program before saving — it's required on every upload. |
 | A column wasn't picked up in the preview table | Its header doesn't match a recognised alias (see §3.1). Rename the column to one of the listed variants and re-upload. |
-| Settlement count is 0 after saving | The configured settlement-geometry source (GRID3/ArcGIS, PMTiles, or org-unit geometry) had no match for the ward names in your file — geometry is optional and upload still succeeds, but polygons won't draw on the map. Check ward name spelling against the source. |
+| Upload says settlement names were "kept by name" | Those names weren't found in the settlement register for the facility's ward. They are saved and the map still tries them by name, but check the spelling against the register, or pick the settlement on the Create Microplan page. |
+| Upload says team codes weren't found | No DHIS2 user has that username. The rows are saved unassigned, with the team code recorded. Fix the username in the sheet and upload again, or assign the row on the Create Microplan page. |
+| Old uploads don't show on the map | They are in the previous version's format. An administrator needs to run the one-time upgrade (§10.9). |
 | No **Delete** button on the Microplans page | Neither your DHIS2 user role nor the app's Settings page grants you `F_DELETE_MICROPLAN` (or `ALL`). Ask your administrator. |
 | No **Settings** tab | Settings needs `F_ADMIN_MICROPLAN` (or `ALL`). Only a DHIS2 administrator can grant the first one — the app can't bootstrap its own administrator. |
 | Can't find the **User guide** tab | It is no longer a tab. Use the **?** button in the app bar, beside your name, or the shortcut in your account menu. |

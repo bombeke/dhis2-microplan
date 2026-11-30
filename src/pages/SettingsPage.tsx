@@ -8,6 +8,7 @@ import {
   IconCalendar24,
   IconCopy24,
   IconFlag24,
+  IconWorld24,
   IconLocation24,
   IconLock24,
   IconSettings24,
@@ -35,6 +36,7 @@ import { ReportingCyclePanel } from '../components/settings/ReportingCyclePanel'
 import { GpsSettingsPanel } from '../components/settings/GpsSettingsPanel';
 import { DuplicateSettingsPanel } from '../components/settings/DuplicateSettingsPanel';
 import { EnvironmentSettingsPanel } from '../components/settings/EnvironmentSettingsPanel';
+import { MapSettingsPanel } from '../components/settings/MapSettingsPanel';
 
 /**
  * Administration page, reachable only with F_ADMIN_MICROPLAN (or ALL).
@@ -51,7 +53,7 @@ import { EnvironmentSettingsPanel } from '../components/settings/EnvironmentSett
  * honest.
  */
 
-type Section = 'roles' | 'groups' | 'cycle' | 'gps' | 'duplicates' | 'environment' | 'access';
+type Section = 'roles' | 'groups' | 'cycle' | 'gps' | 'duplicates' | 'map' | 'environment' | 'access';
 
 const SECTIONS: { id: Section; label: string; icon: React.ReactElement }[] = [
   { id: 'roles', label: 'Role authorities', icon: <IconLock24 /> },
@@ -59,6 +61,7 @@ const SECTIONS: { id: Section; label: string; icon: React.ReactElement }[] = [
   { id: 'cycle', label: 'Reporting cycle', icon: <IconCalendar24 /> },
   { id: 'gps', label: 'GPS places', icon: <IconLocation24 /> },
   { id: 'duplicates', label: 'Duplicates', icon: <IconCopy24 /> },
+  { id: 'map', label: 'Map', icon: <IconWorld24 /> },
   { id: 'environment', label: 'Environment', icon: <IconFlag24 /> },
   { id: 'access', label: 'Your access', icon: <IconUser24 /> },
 ];
@@ -81,6 +84,7 @@ const fingerprint = (s: MicroplanSettings): string => {
     s.duplicates.allowReviewAll,
     s.duplicates.allowApproveAll,
     s.duplicates.shardLevel,
+    s.map,
     s.environment,
     s.environmentReviewedAt,
   ]);
@@ -231,7 +235,8 @@ export const SettingsPage: React.FC = () => {
             the roles themselves isn't an option. These grants are additive — they never
             remove access someone already has in DHIS2. The reporting cycle sets how
             microplan years and quarters are counted, GPS places controls Manage
-            Settlements, Duplicates controls Manage Duplicates, and Environment holds the
+            Settlements, Duplicates controls Manage Duplicates, Map decides which microplans the
+            map shows, and Environment holds the
             service URLs, map defaults and limits for this deployment.
           </p>
         </div>
@@ -329,6 +334,14 @@ export const SettingsPage: React.FC = () => {
             <DuplicateSettingsPanel
               value={draft.duplicates}
               onChange={(duplicates) => setDraft((d) => ({ ...d, duplicates }))}
+              disabled={save.isPending}
+            />
+          )}
+
+          {section === 'map' && (
+            <MapSettingsPanel
+              value={draft.map}
+              onChange={(map) => setDraft((d) => ({ ...d, map }))}
               disabled={save.isPending}
             />
           )}

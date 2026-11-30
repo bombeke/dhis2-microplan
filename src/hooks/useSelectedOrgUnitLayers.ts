@@ -1,8 +1,6 @@
 import { useDataEngine } from '@dhis2/app-runtime';
 import { useQuery } from '@tanstack/react-query';
 import { fetchGrid3ByEnvelope, geometryToEnvelope, type Grid3Settlement } from '../lib/grid3';
-import { readIndex, loadMicroplan } from '../lib/microplanStore';
-import { weekSettlementsFromTeamPlans } from '../lib/teamSettlements';
 import { fetchEventPoints, fetchProgramCoordinatePoints } from '../lib/dhis2Data';
 import { usePrograms } from './usePrograms';
 import type {
@@ -28,7 +26,10 @@ import { cacheMs } from '../lib/environmentSettings';
 
 
 export interface WeekSettlements {
-  week: number; // 1..5
+  /** 1-based position of the plan column (week 1..5, or month 1..12) */
+  week: number;
+  /** the plan column's label ("Week 2", "Jan 2027"); absent for legacy data */
+  label?: string;
   settlements: Settlement[];
 }
 
@@ -131,7 +132,10 @@ export function useSelectedOrgUnitLayers(
         }
       }
 
-      // ---- Step 2: uploaded settlements by week ----------------------------
+      // ---- Step 2: uploaded settlements by week — DEPRECATED ----------------
+      // Disabled, and built on the legacy uploaded-microplan structure. The
+      // map now gets week settlements from the Create Microplan plan
+      // (MapPage → weekSettlementsFromPlans). Kept for reference only.
       // Find microplans uploaded against this org unit, load them, extract the
       // settlement NAMES from each team's visit keys (handling the unresolved
       // `name:<settlement>` keys the real data uses — see teamSettlements.ts),
@@ -141,6 +145,7 @@ export function useSelectedOrgUnitLayers(
       // Depreceated
       let weekSettlements: WeekSettlements[] = [];
       /*try {
+        // (legacy: readIndex / loadMicroplan / weekSettlementsFromTeamPlans)
         const index = await readIndex(engine as any);
         // filter uploads to this org unit, and (when a user is selected) to
         // microplans uploaded by that user — "for a selected user".

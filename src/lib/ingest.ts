@@ -87,6 +87,9 @@ export function splitSettlementCell(cell: string): string[] {
 }
 
 /**
+ * @deprecated Legacy uploaded-microplan structure, replaced by the Create Microplan structure (createdPlanStore.ts). Read only by the one-time upgrade (legacyMigration.ts); do not use in new code. The Upload page now converts sheet rows with
+ * `teamsFromSheetRows` + `buildImportedRows` (planImport.ts).
+ *
  * Collapse microplan rows into per-team plans keyed by team code.
  *
  * Week-column semantics (per the source spreadsheets): each of the five week
