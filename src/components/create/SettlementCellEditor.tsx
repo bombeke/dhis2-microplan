@@ -10,6 +10,7 @@ import React, {
 import { createPortal } from 'react-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useWardSettlements, type SettlementScope } from '../../hooks/useCreatePlan';
+import { describeError } from '../../lib/httpErrors';
 import {
   customSettlementId,
   fold,
@@ -285,7 +286,9 @@ export const SettlementCellEditor: React.FC<CellEditorProps> = ({
             <span>
               {isLoading
                 ? 'Loading settlements…'
-                : trimmed
+                : isError
+                  ? 'Settlement list unavailable'
+                  : trimmed
                   ? `${results.length.toLocaleString()} of ${options.length.toLocaleString()} match`
                   : `${options.length.toLocaleString()} settlements`}
             </span>
@@ -311,12 +314,28 @@ export const SettlementCellEditor: React.FC<CellEditorProps> = ({
           </div>
 
           {isError ? (
-            <div className="px-4 py-6 text-center text-[13px]">
-              <p className="m-0 mb-2 text-flag">{(error as Error)?.message ?? 'Could not load settlements.'}</p>
-              <button type="button" className={bulkBtn} onClick={() => refetch()}>
-                Try again
-              </button>
-            </div>
+            (() => {
+              const fe = describeError(
+                error,
+                `load the settlements for ${scope?.name ?? 'this unit'}`,
+                'the settlement service'
+              );
+              return (
+                <div role="alert" className="mx-3 mb-2 rounded-lg bg-amber-50 px-3 py-3 text-[12.5px] text-amber-900 ring-1 ring-inset ring-amber-200">
+                  <p className="m-0 font-semibold">{fe.title}</p>
+                  <p className="m-0 mt-0.5">{fe.detail}</p>
+                  <p className="m-0 mt-1.5 text-amber-800">
+                    Settlements already in this cell are kept. You can still add one by typing its exact
+                    name above and choosing “Add … as a settlement not in the list”.
+                  </p>
+                  {fe.retryable && (
+                    <button type="button" className={cn(bulkBtn, 'mt-2')} onClick={() => refetch()}>
+                      Try again
+                    </button>
+                  )}
+                </div>
+              );
+            })()
           ) : isLoading ? (
             <div className="flex flex-col gap-1.5 px-3 pb-3" aria-hidden>
               {Array.from({ length: 6 }, (_, i) => (

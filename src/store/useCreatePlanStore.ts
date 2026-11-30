@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { CreatePlanFilters } from '../components/create/CreatePlanFilterBar';
-import type { CellItem, PlanRow } from '../lib/createdPlanStore';
+import type { CellItem, PlanRow, UserRef } from '../lib/createdPlanStore';
 import { periodOptions } from '../lib/planSchedule';
 
 /**
@@ -33,6 +33,8 @@ interface CreatePlanState {
   loadRows: (planId: string, rows: PlanRow[], staleKeys: Set<string>) => void;
   setCell: (rowKey: string, colKey: string, items: CellItem[]) => void;
   setNote: (rowKey: string, note: string) => void;
+  /** assign a row to a user (null = unassign); stores the username as the team code */
+  setAssignee: (rowKey: string, user: UserRef | null, by: UserRef) => void;
   markClean: () => void;
 }
 
@@ -59,6 +61,21 @@ export const useCreatePlanStore = create<CreatePlanState>((set) => ({
     set((s) => ({
       dirty: true,
       rows: s.rows.map((r) => (r.key === rowKey ? { ...r, note } : r)),
+    })),
+  setAssignee: (rowKey, user, by) =>
+    set((s) => ({
+      dirty: true,
+      rows: s.rows.map((r) => {
+        if (r.key !== rowKey) return r;
+        const next: PlanRow = {
+          ...r,
+          user,
+          assignment: { by, at: new Date().toISOString() },
+        };
+        if (user?.username) next.teamCode = user.username;
+        else delete next.teamCode;
+        return next;
+      }),
     })),
   markClean: () => set({ dirty: false }),
 }));

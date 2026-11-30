@@ -175,7 +175,9 @@ across many weeks, and a settlement can belong to multiple teams.
    settlement is kept by name. The sheet's original team code, facility, ward
    and state are stored with each row.
 5. A confirmation message says how many rows were added or replaced and lists
-   anything that could not be matched. The **Save microplan** button stays
+   anything that could not be matched. If the settlement service or DHIS2 is
+   unavailable, a notice explains what happened and offers **Try again**.
+   Nothing is saved until you choose (§12). The **Save microplan** button stays
    disabled until a program is selected.
 
 If a plan already exists for the same programme, org unit and month, the
@@ -216,7 +218,7 @@ period.* All four are required.
 
 Years and quarters follow the instance's **reporting cycle** — a calendar
 year, or a financial year starting in April, July or October — which an
-administrator sets in **Settings → Reporting cycle** (§10.4). For example, on
+administrator sets in **Settings → Create Microplan** (§10.4). For example, on
 an April–March cycle, *FY 2026/27* runs from April 2026 to March 2027 and its
 Q1 is April–June 2026. The period list is grouped under the reporting year
 (and, for months, the quarter) each period belongs to, and a line under the
@@ -285,6 +287,28 @@ If someone is un-assigned from a facility after you have planned settlements
 for them, their row is kept and marked **no longer assigned**, so planned work
 isn't silently lost. When a previously *unassigned* facility gets a user, the
 settlements planned on the Unassigned row move to that user's row.
+
+**Assigning a row to a user.** While the plan is editable, each row's
+**Assigned to** cell has an **Assign** (or **Change**) button. It opens a
+searchable list (type a name or username) of the users assigned to that
+row's facility. If an administrator has allowed it in **Settings → Create
+Microplan** (§10.4), the list also includes everyone assigned at or below
+the org unit you selected, with the facility's users first. Pick one, or **Unassigned** to clear it. The
+chosen user's **username is stored as the row's team code**. That is the
+same value the old spreadsheet uploads called the team code, and it is how
+the map finds a team's settlements when that user is selected. The team code
+is shown under the user's name and included in the CSV download.
+
+A user you choose stays assigned when the plan is reopened, even if their
+DHIS2 org-unit assignments differ, and the row is never marked *no longer
+assigned*. Rows imported from a sheet whose team code didn't match a DHIS2
+user show **Unassigned** with the sheet's code underneath (*sheet: …*):
+assign them here.
+
+**A plan can't be submitted while a row with planned settlements has no one
+assigned.** The Submit dialog says how many such rows there are and keeps
+**Submit** disabled until each is assigned. Empty unassigned rows don't
+block it.
 
 Use the search box above the grid to find a facility, ward or person, and
 tick **Rows with gaps only** to see just the rows that still have an empty
@@ -1299,7 +1323,7 @@ Your choices are saved to the DHIS2 dataStore under the key
 - which microplan authorities each **user role** confers,
 - which microplan authorities each **user group** confers,
 - which **users** the app should treat as members of a user group,
-- the **reporting cycle** used by Create Microplan (§10.4),
+- the **reporting cycle** and **assignment** settings used by Create Microplan (§10.4),
 - the **GPS places** switches used by Manage Settlements (§10.5),
 - the **Duplicates** attributes and switches used by Manage Duplicates (§10.6);
 - the **Map** switch deciding which microplans the map shows (§10.7);
@@ -1340,9 +1364,11 @@ in one place without being offered a removal this screen couldn't perform.
 This is the route to use when you want to give a handful of named people
 access without creating a user role for them.
 
-### 10.4 Reporting cycle
+### 10.4 Create Microplan (reporting cycle and assignment)
 
-Choose the month your reporting year starts in:
+The **Create Microplan** tab holds two settings for the Create Microplan page.
+
+**Reporting cycle.** Choose the month your reporting year starts in:
 
 | Option | Year runs | Example year | Its Q1 |
 |---|---|---|---|
@@ -1359,6 +1385,18 @@ Microplan page, and how its monthly list is grouped. Like every other
 setting, it takes effect when you press **Save settings**. Changing it later
 doesn't touch microplans already created — each keeps the period and columns
 it was created with, and stays openable from the list.
+
+**Allow assigning any user under the selected org unit** decides who appears
+in a row's **Assigned to** dropdown (§4.4):
+
+- **Off** (the default): only the users whose data-capture org unit is that
+  row's facility.
+- **On**: everyone assigned at or below the org unit the plan is for. The
+  facility's own users are still listed first and marked *· at this
+  facility*. Use this where teams cover facilities other than their own.
+
+Either way, a row's current assignee stays selectable, and the chosen user's
+username is stored as the row's team code.
 
 ### 10.5 GPS places
 
@@ -1572,7 +1610,7 @@ access appears as soon as the affected user reloads the app.
 | "DHIS2 refused the merged record: E1064 …" | A unique attribute value still belongs to the record being removed. Keep the other record instead, or type a corrected value, and prepare the merge again. |
 | "Merged record saved; deleting … failed" | Usually a missing cascade-delete authority for tracked entities with enrollments. Ask an administrator, then press **Accept & merge** again — it only retries the deletes that didn't happen. |
 | **Registered · by** says "unknown user" | The DHIS2 version or the record doesn't carry who registered it (older records, imports). |
-| No **Quarterly** periods that match our financial year | The reporting cycle is still the calendar year. An administrator can change it in **Settings → Reporting cycle**. |
+| No **Quarterly** periods that match our financial year | The reporting cycle is still the calendar year. An administrator can change it in **Settings → Create Microplan**. |
 | The period list shows a "Selected" group | You opened a plan from the list whose period is no longer offered — it has started, or the reporting cycle changed since. It stays open and editable; new plans use the current cycle. |
 | No **Discard microplan** button | The plan has never been saved (there is nothing to delete — use **Discard changes** or **Reset filters**), it is awaiting review or approved, or you don't hold `F_CREATE_MICROPLAN`. |
 | Can't edit a microplan's cells | It has been submitted or approved. Only a plan that is a draft or has been sent back can be edited. |
@@ -1583,6 +1621,12 @@ access appears as soon as the affected user reloads the app.
 | A column wasn't picked up in the preview table | Its header doesn't match a recognised alias (see §3.1). Rename the column to one of the listed variants and re-upload. |
 | Upload says settlement names were "kept by name" | Those names weren't found in the settlement register for the facility's ward. They are saved and the map still tries them by name, but check the spelling against the register, or pick the settlement on the Create Microplan page. |
 | Upload says team codes weren't found | No DHIS2 user has that username. The rows are saved unassigned, with the team code recorded. Fix the username in the sheet and upload again, or assign the row on the Create Microplan page. |
+| A week cell says "The settlement service is not responding" (502/503/504) | The settlement register is briefly unavailable. The app already retried twice. Settlements already in the cell are kept: press **Try again** in a moment, or type the settlement's exact name and choose **Add … as a settlement not in the list**. |
+| Saving says "DHIS2 is not responding" | The DHIS2 server or its gateway is briefly unavailable. Nothing is lost: your edits stay in the grid, unsaved. Save again in a moment. Don't reload the page until it saves. |
+| Manage Settlements says "The settlement service is not responding" | The settlement register is briefly unavailable (502/503/504). The app already retried twice. Your saved changes are safe in DHIS2 and reappear once the settlements load. Press **Try again** in a moment. |
+| Sync reports "Service unavailable — 502 Bad Gateway" | The sync endpoint is down. Nothing is lost: the updates stay in the queue with that reason shown on each row. Sync again later. A "Rejected" or "Address not found" reason means an administrator should check the endpoint in Settings → GPS places. |
+| Upload stops with "The settlement service is not responding" | The settlement register was unavailable while the sheet's settlement names were being matched (the app retried first). Nothing has been saved. Choose **Try again** a little later, or **Save anyway, keeping names**: those settlements are saved by name, and you can pick them from the register on the Create Microplan page later, or upload the same sheet again (it replaces the same rows). |
+| Upload says "DHIS2 is not responding" | DHIS2 or its gateway was briefly unavailable (502/503/504). Nothing was saved, and your file and choices are still on the page. Press **Try again**. |
 | Old uploads don't show on the map | They are in the previous version's format. An administrator needs to run the one-time upgrade (§10.9). |
 | No **Delete** button on the Microplans page | Neither your DHIS2 user role nor the app's Settings page grants you `F_DELETE_MICROPLAN` (or `ALL`). Ask your administrator. |
 | No **Settings** tab | Settings needs `F_ADMIN_MICROPLAN` (or `ALL`). Only a DHIS2 administrator can grant the first one — the app can't bootstrap its own administrator. |

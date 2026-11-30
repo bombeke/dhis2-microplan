@@ -12,6 +12,7 @@ import {
 } from '../lib/createdPlanStore';
 import { fetchWardSettlements, type SettlementOption } from '../lib/settlementCatalog';
 import { cacheMs } from '../lib/environmentSettings';
+import { isTransient } from '../lib/httpErrors';
 
 /**
  * Data hooks for the Create Microplan page.
@@ -197,6 +198,11 @@ const wardQuery = (scope: SettlementScope) => ({
     fetchWardSettlements(scope.name, scope.ancestorNames, signal),
   staleTime: 30 * 60_000,
   gcTime: 60 * 60_000,
+  // A gateway error (502/503/504) or dropped connection is often momentary:
+  // retry twice, quickly. Anything else (a 4xx) won't fix itself, so the
+  // editor shows its explanation straight away instead of spinning.
+  retry: (count: number, err: unknown) => isTransient(err) && count < 2,
+  retryDelay: (attempt: number) => 1000 * (attempt + 1),
 });
 
 /**

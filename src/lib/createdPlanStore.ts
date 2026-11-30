@@ -89,6 +89,18 @@ export interface PlanRow {
   /** ancestors from the root down to the facility's parent */
   ancestors: OrgUnitRef[];
   user: UserRef | null;
+  /**
+   * The team code: the assigned user's username — the same value the legacy
+   * uploads stored as `teamCode`, and what the map matches a selected team on.
+   * Absent while the row is unassigned.
+   */
+  teamCode?: string;
+  /**
+   * Set when a planner chose the assignee in the grid (rather than it coming
+   * from the users whose capture org unit is the facility). A chosen
+   * assignment is kept as is when the plan is reopened.
+   */
+  assignment?: { by: UserRef; at: string };
   cells: Record<string, CellItem[]>; // column key -> settlements
   note?: string; // reviewer's note
   /** set when the row was imported from a spreadsheet (see PlanRowOrigin) */

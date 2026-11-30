@@ -285,6 +285,28 @@ function normaliseMap(raw: unknown): MapSettings {
   };
 }
 
+/**
+ * Create Microplan preferences. `assignAnyUserInOrgUnit` widens the "Assigned
+ * to" dropdown: off (the default), a row can only be assigned to the users
+ * whose capture org unit is that row's facility; on, to anyone assigned at or
+ * below the plan's org unit (the facility's own users still listed first).
+ */
+export interface PlanningSettings {
+  assignAnyUserInOrgUnit: boolean;
+}
+
+export const DEFAULT_PLANNING_SETTINGS: PlanningSettings = { assignAnyUserInOrgUnit: false };
+
+function normalisePlanning(raw: unknown): PlanningSettings {
+  const src = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  return {
+    assignAnyUserInOrgUnit:
+      typeof src.assignAnyUserInOrgUnit === 'boolean'
+        ? src.assignAnyUserInOrgUnit
+        : DEFAULT_PLANNING_SETTINGS.assignAnyUserInOrgUnit,
+  };
+}
+
 export interface MicroplanSettings {
   /** Schema version, so a future migration can tell old payloads apart. */
   version: number;
@@ -301,6 +323,8 @@ export interface MicroplanSettings {
   duplicates: DuplicateSettings;
   /** Map preferences */
   map: MapSettings;
+  /** Create Microplan preferences */
+  planning: PlanningSettings;
   /** deployment-specific service URLs, map defaults and limits */
   environment: EnvironmentSettings;
   /** ISO time an administrator confirmed `environment`; '' = still on defaults */
@@ -320,6 +344,7 @@ export const emptySettings = (): MicroplanSettings => ({
   gps: { ...DEFAULT_GPS_SETTINGS },
   duplicates: { ...DEFAULT_DUPLICATE_SETTINGS, attributes: [] },
   map: { ...DEFAULT_MAP_SETTINGS },
+  planning: { ...DEFAULT_PLANNING_SETTINGS },
   environment: defaultEnvironment(),
   environmentReviewedAt: '',
 });
@@ -361,6 +386,7 @@ export function normaliseSettings(raw: unknown): MicroplanSettings {
     gps: normaliseGps(src.gps),
     duplicates: normaliseDuplicates(src.duplicates),
     map: normaliseMap(src.map),
+    planning: normalisePlanning(src.planning),
     environment: normaliseEnvironment(src.environment),
     environmentReviewedAt:
       typeof src.environmentReviewedAt === 'string' ? src.environmentReviewedAt : '',

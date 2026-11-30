@@ -1,4 +1,5 @@
 import { NAMESPACE, isMissing } from './microplanStore';
+import { assertOk, shortError } from './httpErrors';
 import { placeKey, type Polygonal, type SettlementRecord } from './settlementRegistry';
 
 /**
@@ -571,10 +572,11 @@ export async function postSyncBatches(
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ updates: batch }),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      assertOk(res, 'sync endpoint', endpoint);
       for (const r of batch) ok.add(r.id);
     } catch (err) {
-      const msg = (err as Error)?.message ?? String(err);
+      // short and readable: it is stored on the record and shown in the table
+      const msg = shortError(err);
       for (const r of batch) failed.set(r.id, msg);
     }
     onProgress?.(Math.min(records.length, i + batch.length));

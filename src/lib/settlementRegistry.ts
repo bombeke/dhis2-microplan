@@ -1,4 +1,5 @@
 import { sqlQuote } from './settlementsGeoservice';
+import { assertOk } from './httpErrors';
 import { fold } from './settlementCatalog';
 import {
   canonicalRegisterProps,
@@ -200,8 +201,10 @@ async function fetchPage(filter: string | null, offset: number, pageSize: number
     offset: String(offset),
   });
   if (filter) params.set('filter', filter);
-  const res = await fetch(`${getEnvironment().settlementItemsUrl}?${params.toString()}`, { signal });
-  if (!res.ok) throw new Error(`Settlement register request failed (${res.status})`);
+  const url = `${getEnvironment().settlementItemsUrl}?${params.toString()}`;
+  const res = await fetch(url, { signal });
+  // typed, so Manage Settlements can explain a 502 rather than print it
+  assertOk(res, 'settlement service', url);
   const fc = await res.json();
   return (fc.features ?? []) as any[];
 }

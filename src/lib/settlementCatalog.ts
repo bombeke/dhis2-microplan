@@ -1,4 +1,5 @@
 import { sqlQuote } from './settlementsGeoservice';
+import { assertOk } from './httpErrors';
 import {
   canonicalRegisterProps,
   getEnvironment,
@@ -78,8 +79,10 @@ async function fetchByWardName(ward: string, signal?: AbortSignal): Promise<any[
       limit: String(PAGE),
       offset: String(page * PAGE),
     });
-    const res = await fetch(`${ITEMS_URL}?${params.toString()}`, { signal });
-    if (!res.ok) throw new Error(`Settlement lookup failed (${res.status})`);
+    const url = `${ITEMS_URL}?${params.toString()}`;
+    const res = await fetch(url, { signal });
+    // a typed error, so the editor can explain a 502 rather than print it
+    assertOk(res, 'settlement service', url);
     const fc = await res.json();
     const feats: any[] = fc.features ?? [];
     for (const f of feats) f.properties = canonicalRegisterProps(f.properties ?? {}, rf);

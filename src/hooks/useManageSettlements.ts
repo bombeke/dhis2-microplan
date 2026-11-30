@@ -16,6 +16,7 @@ import {
 } from '../lib/settlementRegistry';
 import { listGpsShardKeys, readGpsEdits, shardKeyOf, type GpsEdit } from '../lib/gpsEditStore';
 import { cacheMs } from '../lib/environmentSettings';
+import { isTransient } from '../lib/httpErrors';
 
 /**
  * Data and access hooks for the Manage Settlements page.
@@ -173,6 +174,10 @@ export function useSettlementRegister(ou: OrgUnitWithAncestors | null | undefine
     enabled: !!scope,
     staleTime: cacheMs(),
     gcTime: cacheMs() * 1.5,
+    // a gateway error or dropped connection is often momentary: retry twice;
+    // anything else (a 4xx) is shown straight away
+    retry: (count: number, err: unknown) => isTransient(err) && count < 2,
+    retryDelay: (attempt: number) => 1500 * (attempt + 1),
     queryFn: ({ signal }) => {
       setLoaded(0);
       return fetchSettlementRegister(scope!, { signal, onProgress: setLoaded });
@@ -196,6 +201,7 @@ export function useGpsEdits(rows: SettlementRecord[] | undefined) {
     queryKey: ['gps-edits', shardKeys.join(',')],
     enabled: !!rows,
     staleTime: 30_000,
+    retry: (count: number, err: unknown) => isTransient(err) && count < 2,
     queryFn: async () => {
       const existing = await listGpsShardKeys(engine as any);
       return readGpsEdits(

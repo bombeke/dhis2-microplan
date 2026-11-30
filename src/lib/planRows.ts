@@ -38,7 +38,7 @@ export function mergeRows(
   plan: CreatedPlan | null
 ): { rows: PlanRow[]; staleKeys: Set<string> } {
   if (plan && !isEditableStatus(plan.status)) {
-    return { rows: plan.rows, staleKeys: new Set() };
+    return { rows: plan.rows.map(withTeamCode), staleKeys: new Set() };
   }
 
   const saved = new Map((plan?.rows ?? []).map((r) => [r.key, r]));
@@ -52,11 +52,15 @@ export function mergeRows(
       const key = rowKey(f.id, u?.id ?? null);
       const prev = saved.get(key);
       if (prev) used.add(key);
+      // An assignee chosen in the grid wins over the live capture assignment.
+      const user = prev?.assignment ? prev.user : u;
       return {
         key,
         facility,
         ancestors: f.ancestors,
-        user: u,
+        user,
+        ...(user?.username ? { teamCode: user.username } : {}),
+        ...(prev?.assignment ? { assignment: prev.assignment } : {}),
         cells: prev?.cells ?? {},
         note: prev?.note,
         ...(prev?.origin ? { origin: prev.origin } : {}),
@@ -78,15 +82,33 @@ export function mergeRows(
 
   const staleKeys = new Set<string>();
   for (const r of plan?.rows ?? []) {
-    if (used.has(r.key) || !hasCells(r)) continue;
+    if (used.has(r.key)) continue;
+    // A row whose assignee was chosen by hand is the planner's decision, not
+    // a leftover: keep it, and don't flag it, even if it has no settlements yet.
+    if (r.assignment) {
+      rows.push(withTeamCode(r));
+      continue;
+    }
+    if (!hasCells(r)) continue;
     staleKeys.add(r.key);
-    rows.push(r);
+    rows.push(withTeamCode(r));
   }
 
   const keyed = rows.map((r) => [sortKey(r), r] as const);
   keyed.sort((a, b) => a[0].localeCompare(b[0]));
   return { rows: keyed.map(([, r]) => r), staleKeys };
 }
+
+/** Rows saved before team codes existed: derive it from the assigned user. */
+const withTeamCode = (r: PlanRow): PlanRow =>
+  r.teamCode || !r.user?.username ? r : { ...r, teamCode: r.user.username };
+
+/**
+ * Rows that hold planned settlements but have no one assigned. A plan can't
+ * be submitted while there are any: every planned visit needs a team.
+ */
+export const unassignedPlannedRows = (rows: PlanRow[]): PlanRow[] =>
+  rows.filter((r) => !r.user && hasCells(r));
 
 /** Drop empty cell arrays before storing — most of a fresh plan is empty. */
 export const compactRows = (rows: PlanRow[]): PlanRow[] =>
@@ -96,6 +118,8 @@ export const compactRows = (rows: PlanRow[]): PlanRow[] =>
     const out: PlanRow = { ...r, cells };
     if (!r.note) delete out.note;
     if (!r.origin) delete out.origin;
+    if (!r.teamCode) delete out.teamCode;
+    if (!r.assignment) delete out.assignment;
     return out;
   });
 
@@ -116,7 +140,7 @@ export function rowsToCsv(
     'Facility',
     'Facility ID',
     'Assigned to',
-    'Username',
+    'Team code (username)',
     ...columns.map((c) => `${c.label} (${c.start} to ${c.end})`),
     'Settlements (total)',
     ...(opts.includeNotes ? ['Review note'] : []),
@@ -131,7 +155,7 @@ export function rowsToCsv(
       r.facility.name,
       r.facility.id,
       r.user?.name ?? 'Unassigned',
-      r.user?.username ?? '',
+      r.teamCode ?? r.user?.username ?? '',
       ...columns.map((c) => (r.cells[c.key] ?? []).map((i) => i.name).join('; ')),
       total,
       ...(opts.includeNotes ? [r.note ?? ''] : []),

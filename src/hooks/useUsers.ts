@@ -103,14 +103,14 @@ async function fetchDataViewUsers(engine: Engine, rootIds: string[]): Promise<Ma
  * path through the selected unit (the unit itself or anything below it).
  * With no unit selected, `users` is the whole data-view list.
  */
-export function useMapTeams(orgUnitId: string | null) {
+export function useMapTeams(orgUnitId: string | null, opts: { enabled?: boolean } = {}) {
   const engine = useDataEngine();
   const { data: roots = [] } = useOrgUnitRoots('dataView');
   const rootIds = useMemo(() => roots.map((r) => r.id).sort(), [roots]);
 
   const query = useQuery<MapTeam[]>({
     queryKey: ['users-list', 'map-dataview', rootIds.join(',')],
-    enabled: rootIds.length > 0,
+    enabled: rootIds.length > 0 && opts.enabled !== false,
     staleTime: cacheMs(),
     gcTime: cacheMs() * 2,
     refetchOnWindowFocus: false,

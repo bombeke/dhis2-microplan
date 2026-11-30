@@ -55,6 +55,7 @@ import {
 } from '../lib/settlementRows';
 import { downloadText, safeFileName } from '../lib/planRows';
 import { cn } from '../lib/ui';
+import { describeError } from '../lib/httpErrors';
 
 /**
  * Manage Settlements (#/settlements).
@@ -236,8 +237,9 @@ export const ManageSettlementsPage: React.FC = () => {
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
   useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.kind === 'err' ? 9000 : 4000);
+    // errors stay until dismissed: they explain what to do next
+    if (!toast || toast.kind === 'err') return;
+    const t = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -302,7 +304,13 @@ export const ManageSettlementsPage: React.FC = () => {
         }
         return true;
       } catch (e) {
-        setToast({ kind: 'err', text: `Could not save: ${(e as Error)?.message ?? e}` });
+        // e.g. a 502 from the DHIS2 gateway: the staged changes are untouched
+        // (they are only cleared on success), so saving again loses nothing
+        const fe = describeError(e, 'save your changes', 'DHIS2');
+        setToast({
+          kind: 'err',
+          text: `${fe.title}. ${fe.detail} Your changes are still here, unsaved${fe.retryable ? ' — save again when it’s back.' : '.'}`,
+        });
         return false;
       }
     },
@@ -406,12 +414,26 @@ export const ManageSettlementsPage: React.FC = () => {
       const next = edits.map((e) =>
         ok.has(e.id) ? markSynced(e, me, at) : markSyncFailed(e, me, failed.get(e.id) ?? 'Not sent')
       );
-      await commit(
+      const savedOk = await commit(
         next,
         failed.size
           ? `Synced ${ok.size.toLocaleString()}; ${failed.size.toLocaleString()} failed and stay in the queue.`
           : `Synced ${ok.size.toLocaleString()} update(s) to the settlement register.`
       );
+      if (savedOk && failed.size) {
+        // say why: usually one cause (the endpoint is down) for every batch
+        const reasons = [...new Set(failed.values())];
+        const why = reasons.length === 1 ? reasons[0] : `${reasons[0]} (and ${reasons.length - 1} other reason(s))`;
+        const down = reasons.some((r) => /unavailable|No connection|Server error/.test(r));
+        setToast({
+          kind: 'err',
+          text:
+            `${ok.size ? `Synced ${ok.size.toLocaleString()}; ` : ''}${failed.size.toLocaleString()} update(s) could not be sent: ${why}. ` +
+            (down
+              ? 'The sync endpoint is not responding — they stay in the queue; sync again in a moment.'
+              : 'They stay in the queue; an administrator should check the sync endpoint in Settings → GPS places.'),
+        });
+      }
       setDialog(null);
     });
 
@@ -590,7 +612,12 @@ export const ManageSettlementsPage: React.FC = () => {
             widened={!!reg.data?.widened}
             sentBack={access.canCreate ? counts.SENT_BACK : 0}
             inReview={access.canApprove ? targets.review.length : 0}
-            editsError={editsQ.isError ? (editsQ.error as Error)?.message : null}
+            editsError={
+              editsQ.isError
+                ? describeError(editsQ.error, 'load saved changes', 'DHIS2').detail +
+                  ' Until they load, rows show the register’s values; avoid editing so you don’t overwrite them.'
+                : null
+            }
           />
 
           {/* ---- filters ---- */}
@@ -631,14 +658,37 @@ export const ManageSettlementsPage: React.FC = () => {
           {loadingRegister ? (
             <TableSkeleton loaded={reg.loaded} />
           ) : reg.isError || ouQ.isError ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
-              <p className="m-0 text-[13px] text-flag">
-                Could not load settlements: {((reg.error || ouQ.error) as Error)?.message}
-              </p>
-              <button type="button" className={btn.secondary} onClick={() => reg.refetch()}>
-                Try again
-              </button>
-            </div>
+            (() => {
+              // the org unit comes from DHIS2, the rows from the settlement service
+              const fe = ouQ.isError
+                ? describeError(ouQ.error, `load ${ouName || 'the organisation unit'}`, 'DHIS2')
+                : describeError(reg.error, `load the settlements for ${ouName || 'this unit'}`, 'the settlement service');
+              return (
+                <div className="flex flex-1 items-center justify-center px-6 py-10">
+                  <div
+                    role="alert"
+                    className="flex max-w-lg flex-col gap-1.5 rounded-xl bg-amber-50 px-4 py-3.5 text-[13px] text-amber-900 ring-1 ring-inset ring-amber-200"
+                  >
+                    <p className="m-0 font-semibold">{fe.title}</p>
+                    <p className="m-0">{fe.detail}</p>
+                    <p className="m-0 text-amber-800">
+                      Changes you have saved are safe in DHIS2; they appear again as soon as the settlements load.
+                    </p>
+                    {fe.retryable && (
+                      <div className="mt-1">
+                        <button
+                          type="button"
+                          className={btn.secondary}
+                          onClick={() => (ouQ.isError ? ouQ.refetch() : reg.refetch())}
+                        >
+                          Try again
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()
           ) : !allRows?.length ? (
             <Empty
               title="No settlements found"
@@ -901,9 +951,9 @@ export const ManageSettlementsPage: React.FC = () => {
 
       {toast && (
         <div
-          role="status"
+          role={toast.kind === 'err' ? 'alert' : 'status'}
           className={cn(
-            'fixed bottom-4 left-1/2 z-[60] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl px-4 py-2.5 text-[13px] font-medium shadow-float',
+            'fixed bottom-4 left-1/2 z-[60] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl px-4 py-2.5 text-[13px] font-medium shadow-float sm:max-w-xl',
             toast.kind === 'err' ? 'bg-flag text-white' : 'bg-ink text-white'
           )}
         >
@@ -1058,7 +1108,7 @@ const Banners: React.FC<{
   if (editsError)
     items.push(
       <div key="err" className={cn(box, 'bg-rose-50 text-rose-800 ring-rose-200')}>
-        Could not load saved changes: {editsError}
+        {editsError}
       </div>
     );
   if (inReview > 0)

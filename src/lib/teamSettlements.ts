@@ -114,7 +114,13 @@ const bareName = (s: string) =>
 /** Does this row belong to the team (username)? Imported rows also match on their sheet team code. */
 export const rowMatchesTeam = (r: PlanRow, username: string) => {
   const u = username.toLowerCase();
-  return r.user?.username?.toLowerCase() === u || r.origin?.teamCode?.toLowerCase() === u;
+  // the stored team code first; older rows only have the user, imported
+  // unassigned rows only the sheet's code
+  return (
+    r.teamCode?.toLowerCase() === u ||
+    r.user?.username?.toLowerCase() === u ||
+    (!r.user && r.origin?.teamCode?.toLowerCase() === u)
+  );
 };
 
 /**

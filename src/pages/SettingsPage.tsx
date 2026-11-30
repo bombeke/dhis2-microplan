@@ -37,6 +37,7 @@ import { GpsSettingsPanel } from '../components/settings/GpsSettingsPanel';
 import { DuplicateSettingsPanel } from '../components/settings/DuplicateSettingsPanel';
 import { EnvironmentSettingsPanel } from '../components/settings/EnvironmentSettingsPanel';
 import { MapSettingsPanel } from '../components/settings/MapSettingsPanel';
+import { PlanningSettingsPanel } from '../components/settings/PlanningSettingsPanel';
 
 /**
  * Administration page, reachable only with F_ADMIN_MICROPLAN (or ALL).
@@ -58,7 +59,7 @@ type Section = 'roles' | 'groups' | 'cycle' | 'gps' | 'duplicates' | 'map' | 'en
 const SECTIONS: { id: Section; label: string; icon: React.ReactElement }[] = [
   { id: 'roles', label: 'Role authorities', icon: <IconLock24 /> },
   { id: 'groups', label: 'User groups', icon: <IconUserGroup24 /> },
-  { id: 'cycle', label: 'Reporting cycle', icon: <IconCalendar24 /> },
+  { id: 'cycle', label: 'Create Microplan', icon: <IconCalendar24 /> },
   { id: 'gps', label: 'GPS places', icon: <IconLocation24 /> },
   { id: 'duplicates', label: 'Duplicates', icon: <IconCopy24 /> },
   { id: 'map', label: 'Map', icon: <IconWorld24 /> },
@@ -85,6 +86,7 @@ const fingerprint = (s: MicroplanSettings): string => {
     s.duplicates.allowApproveAll,
     s.duplicates.shardLevel,
     s.map,
+    s.planning,
     s.environment,
     s.environmentReviewedAt,
   ]);
@@ -233,8 +235,8 @@ export const SettingsPage: React.FC = () => {
           <p className="page__lead">
             Grant microplan authorities to DHIS2 user roles and user groups when editing
             the roles themselves isn't an option. These grants are additive — they never
-            remove access someone already has in DHIS2. The reporting cycle sets how
-            microplan years and quarters are counted, GPS places controls Manage
+            remove access someone already has in DHIS2. Create Microplan sets how
+            microplan years and quarters are counted and who rows can be assigned to, GPS places controls Manage
             Settlements, Duplicates controls Manage Duplicates, Map decides which microplans the
             map shows, and Environment holds the
             service URLs, map defaults and limits for this deployment.
@@ -315,11 +317,18 @@ export const SettingsPage: React.FC = () => {
             ))}
 
           {section === 'cycle' && (
-            <ReportingCyclePanel
-              value={draft.reportingCycle}
-              onChange={(reportingCycle) => setDraft((d) => ({ ...d, reportingCycle }))}
-              disabled={save.isPending}
-            />
+            <div className="flex flex-col gap-8">
+              <ReportingCyclePanel
+                value={draft.reportingCycle}
+                onChange={(reportingCycle) => setDraft((d) => ({ ...d, reportingCycle }))}
+                disabled={save.isPending}
+              />
+              <PlanningSettingsPanel
+                value={draft.planning}
+                onChange={(planning) => setDraft((d) => ({ ...d, planning }))}
+                disabled={save.isPending}
+              />
+            </div>
           )}
 
           {section === 'gps' && (

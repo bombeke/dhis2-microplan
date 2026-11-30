@@ -7,10 +7,20 @@ import { formatDate, periodGenerator } from '../lib/periods';
 import { OrgUnitPicker } from '../components/OrgUnitPicker';
 import { ProgramSelect } from '../components/ProgramSelect';
 import { usePrograms } from '../hooks/usePrograms';
-import { createdPlanId, loadCreatedPlan, saveCreatedPlan } from '../lib/createdPlanStore';
+import { Button, ButtonStrip, NoticeBox } from '@dhis2/ui';
+import {
+  createdPlanId,
+  loadCreatedPlan,
+  PlanConflictError,
+  saveCreatedPlan,
+  type CreatedPlan,
+} from '../lib/createdPlanStore';
+import { describeError, retryTransient } from '../lib/httpErrors';
 import {
   buildImportedRows,
+  ImportBlockedError,
   importPeriod,
+  type ImportResult,
   mergeImportedRows,
   teamsFromSheetRows,
 } from '../lib/planImport';
@@ -47,10 +57,21 @@ export const UploadPage: React.FC = () => {
   const [orgUnit, setOrgUnit] = useState<{ id: string; name: string; level: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{
+    kind: 'error' | 'warning' | 'success';
+    title: string;
+    text: string;
+    /** show "Try again" */
+    retry: boolean;
+    /** show "Save anyway, keeping names" */
+    keepNames?: boolean;
+  } | null>(null);
   const { data: programs = [] } = usePrograms();
 
   const onFile = async (file?: File) => {
     if (!file) return;
+    setNotice(null);
+    setPending(null);
     setFileName(`${file.name}_${formatDate(new Date())}`);
     setStatus('Parsing…');
     try {
@@ -58,27 +79,79 @@ export const UploadPage: React.FC = () => {
       setRows(parsed);
       setStatus(`${parsed.length} rows parsed.`);
     } catch (e: any) {
-      setStatus(`Parse failed: ${e.message}`);
+      setStatus(null);
+      setNotice({
+        kind: 'error',
+        title: 'Couldn’t read the file',
+        text: `${e?.message ?? e}. Check it is a CSV, TSV or Excel file with a header row.`,
+        retry: false,
+      });
     }
   };
 
-  const onSave = async () => {
-    if (!rows || !user || !orgUnit || !programId) return;
-    setBusy(true);
-    try {
-      const pe = importPeriod(period, new Date());
-      const id = createdPlanId(programId, orgUnit.id, pe);
-      const existing = await loadCreatedPlan(engine as any, id);
+  /** A converted sheet, ready to write — kept so "Save anyway" needn't redo the lookups. */
+  type Prepared = {
+    id: string;
+    pe: string;
+    orgUnitName: string;
+    existing: CreatedPlan | null;
+    imported: ImportResult;
+    merged: ReturnType<typeof mergeImportedRows>;
+  };
+  const [pending, setPending] = useState<Prepared | null>(null);
 
+  const fail = (e: unknown, what: string) => {
+    if (e instanceof ImportBlockedError) {
+      setNotice({ kind: 'error', title: 'This microplan can’t be changed', text: e.message, retry: false });
+      return;
+    }
+    if (e instanceof PlanConflictError) {
+      setNotice({
+        kind: 'error',
+        title: 'Someone else saved this microplan',
+        text: `${e.message} Nothing was written. Save again to apply the sheet on top of their version.`,
+        retry: true,
+      });
+      return;
+    }
+    const fe = describeError(e, what, 'DHIS2');
+    setNotice({
+      kind: 'error',
+      title: fe.title,
+      text: `${fe.detail} Nothing was saved; your file and choices are still here.`,
+      retry: fe.retryable,
+    });
+  };
+
+  /** Step 1: look everything up and build the plan (reads only). */
+  const prepare = async (): Promise<Prepared | null> => {
+    if (!rows || !user || !orgUnit || !programId) return null;
+    const pe = importPeriod(period, new Date());
+    const id = createdPlanId(programId, orgUnit.id, pe);
+    let existing: CreatedPlan | null;
+    try {
+      setStatus('Checking for an existing microplan…');
+      existing = await retryTransient(() => loadCreatedPlan(engine as any, id));
+    } catch (e) {
+      fail(e, 'check for an existing microplan');
+      return null;
+    }
+    let imported: ImportResult;
+    try {
       setStatus('Matching teams, facilities and settlements…');
-      const imported = await buildImportedRows(engine as any, teamsFromSheetRows(rows), {
+      imported = await buildImportedRows(engine as any, teamsFromSheetRows(rows), {
         programId,
         orgUnitId: orgUnit.id,
         source: 'upload',
         fileName,
       });
-      const now = new Date().toISOString();
-      const me = { id: user.id, username: user.username, name: user.name };
+    } catch (e) {
+      fail(e, `look up the facilities and users under ${orgUnit.name}`);
+      return null;
+    }
+    const now = new Date().toISOString();
+    const me = { id: user.id, username: user.username, name: user.name };
+    try {
       const merged = mergeImportedRows(
         existing,
         imported,
@@ -95,29 +168,74 @@ export const UploadPage: React.FC = () => {
         },
         'replace'
       );
+      return { id, pe, orgUnitName: orgUnit.name, existing, imported, merged };
+    } catch (e) {
+      fail(e, 'prepare the microplan');
+      return null;
+    }
+  };
 
+  /** Step 2: write it. Not retried automatically — a write is retried by the user. */
+  const commit = async (p: Prepared) => {
+    try {
       setStatus('Saving to DHIS2 dataStore…');
-      await saveCreatedPlan(engine as any, merged.plan, { expectedUpdatedAt: existing?.updatedAt ?? null });
-      qc.setQueryData(['created-plan', id], merged.plan);
-      qc.invalidateQueries({ queryKey: ['created-plan-index'] });
+      await saveCreatedPlan(engine as any, p.merged.plan, { expectedUpdatedAt: p.existing?.updatedAt ?? null });
+    } catch (e) {
+      fail(e, 'save the microplan');
+      return;
+    }
+    qc.setQueryData(['created-plan', p.id], p.merged.plan);
+    qc.invalidateQueries({ queryKey: ['created-plan-index'] });
 
-      const st = imported.stats;
-      const notes = [
-        st.unmatchedUsers.length && `${st.unmatchedUsers.length} team code(s) not found as DHIS2 users (rows left unassigned)`,
-        st.unmatchedFacilities.length && `${st.unmatchedFacilities.length} facility name(s) not found under ${orgUnit.name}`,
-        st.unresolvedSettlements && `${st.unresolvedSettlements} settlement name(s) not found in the register (kept by name)`,
-      ].filter(Boolean);
-      setStatus(
-        `Saved to the microplan for ${orgUnit.name}, ${periodLabel(pe)}: ${merged.added} row(s) added` +
-          (merged.replaced ? `, ${merged.replaced} replaced` : '') +
-          '.' +
-          (notes.length ? ` Note: ${notes.join('; ')}.` : '')
-      );
-      setRows(null);
-      setFileName('');
-    } catch (e: any) {
-      setStatus(`Save failed: ${e.message}`);
+    const st = p.imported.stats;
+    const notes = [
+      st.unmatchedUsers.length && `${st.unmatchedUsers.length} team code(s) not found as DHIS2 users (rows left unassigned)`,
+      st.unmatchedFacilities.length && `${st.unmatchedFacilities.length} facility name(s) not found under ${p.orgUnitName}`,
+      st.unresolvedSettlements && `${st.unresolvedSettlements} settlement name(s) not matched to the register (kept by name)`,
+    ].filter(Boolean);
+    setNotice({
+      kind: notes.length ? 'warning' : 'success',
+      title: 'Microplan saved',
+      text:
+        `Saved to the microplan for ${p.orgUnitName}, ${periodLabel(p.pe)}: ${p.merged.added} row(s) added` +
+        (p.merged.replaced ? `, ${p.merged.replaced} replaced` : '') +
+        '.' +
+        (notes.length ? ` Note: ${notes.join('; ')}.` : ''),
+      retry: false,
+    });
+    setPending(null);
+    setRows(null);
+    setFileName('');
+  };
+
+  const onSave = async (keepNames = false) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      // "Save anyway" reuses what was prepared; anything else starts afresh
+      const p = keepNames && pending ? pending : await prepare();
+      if (!p) return;
+      const st = p.imported.stats;
+      if (!keepNames && st.registerFailures > 0) {
+        // The settlement service failed for some wards: saving now would turn
+        // those settlements into name-only entries. Stop and let the user choose.
+        const fe = describeError(st.registerError, 'match the settlement names', 'the settlement service');
+        setPending(p);
+        setNotice({
+          kind: 'warning',
+          title: fe.title,
+          text:
+            `${fe.detail} Settlements in ${st.registerFailures} ward(s) couldn’t be matched to the register. ` +
+            'Try again later, or save now and keep those settlements by name (you can pick them from the ' +
+            'register on the Create Microplan page afterwards, or upload the sheet again — it replaces the same rows).',
+          retry: true,
+          keepNames: true,
+        });
+        return;
+      }
+      await commit(p);
     } finally {
+      setStatus(null);
       setBusy(false);
     }
   };
@@ -189,16 +307,44 @@ export const UploadPage: React.FC = () => {
       )}
 
       <div className="upload__actions">
-        <button className="btn btn--primary" disabled={!canSave} onClick={onSave}>
+        <button className="btn btn--primary" disabled={!canSave} onClick={() => onSave()}>
           {busy ? 'Saving…' : 'Save microplan'}
         </button>
         {status && <span className="upload__status">{status}</span>}
-        {rows && !programId && !status && (
+        {rows && !programId && !status && !notice && (
           <span className="upload__status upload__status--warn">
             Select a program to enable saving.
           </span>
         )}
       </div>
+
+      {notice && (
+        <div className="upload__notice" role={notice.kind === 'success' ? 'status' : 'alert'}>
+          <NoticeBox
+            title={notice.title}
+            error={notice.kind === 'error'}
+            warning={notice.kind === 'warning'}
+            valid={notice.kind === 'success'}
+          >
+            <p style={{ margin: 0 }}>{notice.text}</p>
+            {(notice.retry || notice.keepNames) && !busy && (
+              <ButtonStrip className="upload__notice-actions">
+                {notice.retry && (
+                  <Button small primary onClick={() => onSave()} disabled={!canSave}>
+                    Try again
+                  </Button>
+                )}
+                {notice.keepNames && pending && (
+                  <Button small onClick={() => onSave(true)}>
+                    Save anyway, keeping names
+                  </Button>
+                )}
+              </ButtonStrip>
+            )}
+          </NoticeBox>
+        </div>
+      )}
+
     </div>
   );
 };

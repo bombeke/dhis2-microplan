@@ -12,6 +12,7 @@ import { customSettlementId, fetchWardSettlements, fold, wardNameCandidates } fr
 import { parsePeriod, planColumns, type PlanColumn } from './planSchedule';
 import { fetchPlanFacilities, scopeOf, type PlanFacility } from '../hooks/useCreatePlan';
 import { splitSettlementCell } from './ingest';
+import { retryTransient } from './httpErrors';
 import type { MicroplanRow } from '../types';
 
 /**
@@ -171,18 +172,43 @@ function matchFacility(
  */
 export class SettlementResolver {
   private lists = new Map<string, Promise<Map<string, CellItem>>>();
+  private consecutiveFailures = 0;
+
+  /** ward lists that could not be fetched (their names were kept as typed) */
+  failedLookups = 0;
+  /** the last error from the register, for the caller to explain */
+  lastError: unknown = null;
+  /**
+   * Set after three lookups in a row fail: the register is treated as down
+   * for the rest of the import, so a sheet with many wards doesn't sit
+   * through retries for every one of them.
+   */
+  serviceDown = false;
 
   private list(wardName: string, ancestorNames: string[]): Promise<Map<string, CellItem>> {
     const key = `${placeKey(wardName)}|${ancestorNames.map(placeKey).join('/')}`;
     let p = this.lists.get(key);
     if (!p) {
-      p = fetchWardSettlements(wardName, ancestorNames)
-        .then((opts) => {
+      p = (async () => {
+        if (this.serviceDown) {
+          this.failedLookups++;
+          return new Map<string, CellItem>();
+        }
+        try {
+          // a 502 is often momentary: retry it a couple of times
+          const opts = await retryTransient(() => fetchWardSettlements(wardName, ancestorNames));
+          this.consecutiveFailures = 0;
           const m = new Map<string, CellItem>();
           for (const o of opts) if (!m.has(fold(o.name))) m.set(fold(o.name), { id: o.id, name: o.name });
           return m;
-        })
-        .catch(() => new Map<string, CellItem>());
+        } catch (e) {
+          // never fails the import: the names are kept, and the caller is told
+          this.failedLookups++;
+          this.lastError = e;
+          if (++this.consecutiveFailures >= 3) this.serviceDown = true;
+          return new Map<string, CellItem>();
+        }
+      })();
       this.lists.set(key, p);
     }
     return p;
@@ -264,6 +290,10 @@ export interface ImportResult {
     unmatchedFacilities: string[];
     settlements: number;
     unresolvedSettlements: number;
+    /** ward lists the settlement service could not supply (names kept as typed) */
+    registerFailures: number;
+    /** why the settlement service failed, when it did */
+    registerError: unknown;
   };
 }
 
@@ -277,13 +307,16 @@ export async function buildImportedRows(
   ctx: ImportContext,
   opts: { facilities?: PlanFacility[]; resolver?: SettlementResolver; users?: Map<string, UserRef> } = {}
 ): Promise<ImportResult> {
-  const facilities = opts.facilities ?? (await fetchPlanFacilities(engine as any, ctx.orgUnitId, ctx.programId));
+  // DHIS2 reads: retried on a gateway error before giving up
+  const facilities =
+    opts.facilities ?? (await retryTransient(() => fetchPlanFacilities(engine as any, ctx.orgUnitId, ctx.programId)));
   const byKey = new Map<string, PlanFacility[]>();
   for (const f of facilities) {
     const k = facilityKey(f.name);
     byKey.set(k, [...(byKey.get(k) ?? []), f]);
   }
-  const users = opts.users ?? (await fetchUsersByUsername(engine, teams.map((t) => t.teamCode)));
+  const users =
+    opts.users ?? (await retryTransient(() => fetchUsersByUsername(engine, teams.map((t) => t.teamCode))));
   const resolver = opts.resolver ?? new SettlementResolver();
 
   const unmatchedUsers = new Set<string>();
@@ -318,6 +351,9 @@ export async function buildImportedRows(
       facility,
       ancestors,
       user,
+      // the team code is the matched user's username; an unmatched sheet code
+      // stays only in `origin` until a planner assigns the row
+      ...(user ? { teamCode: user.username } : {}),
       cells: {},
       origin: {
         source: ctx.source,
@@ -357,6 +393,8 @@ export async function buildImportedRows(
       unmatchedFacilities: [...unmatchedFacilities],
       settlements,
       unresolvedSettlements: unresolved,
+      registerFailures: resolver.failedLookups,
+      registerError: resolver.lastError,
     },
   };
 }

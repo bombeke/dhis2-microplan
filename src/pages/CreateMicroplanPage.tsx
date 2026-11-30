@@ -7,7 +7,7 @@ import { SearchableSelect } from '../components/SearchableSelect';
 import { useCreatePlanStore } from '../store/useCreatePlanStore';
 import { useUserPermissions } from '../hooks/useUserPermissions';
 import { usePrograms } from '../hooks/usePrograms';
-import { useUsers } from '../hooks/useUsers';
+import { useMapTeams, useUsers } from '../hooks/useUsers';
 import { useOrgUnitLevels } from '../hooks/useOrgUnitLevels';
 import { useOrgUnitsByIds } from '../hooks/useOrgUnits';
 import {
@@ -32,10 +32,18 @@ import {
   type PlanStatus,
   type UserRef,
 } from '../lib/createdPlanStore';
-import { compactRows, downloadText, mergeRows, rowsToCsv, safeFileName } from '../lib/planRows';
+import {
+  compactRows,
+  downloadText,
+  mergeRows,
+  rowsToCsv,
+  safeFileName,
+  unassignedPlannedRows,
+} from '../lib/planRows';
 import { DEFAULT_REPORTING_CYCLE, periodLabel, planColumns, scheduleOf } from '../lib/planSchedule';
 import { useMicroplanSettings } from '../hooks/useMicroplanSettings';
 import { cn } from '../lib/ui';
+import { describeError } from '../lib/httpErrors';
 
 /**
  * Create Microplan (#/create).
@@ -82,6 +90,8 @@ const when = (iso?: string) =>
 
 type Dialog = 'submit' | 'approve' | 'sendBack' | 'discardPlan' | 'discardChanges' | null;
 
+const EMPTY_FACILITY_USERS = new Map<string, UserRef[]>();
+
 export const CreateMicroplanPage: React.FC = () => {
   const qc = useQueryClient();
   const { permissions } = useUserPermissions();
@@ -108,6 +118,7 @@ export const CreateMicroplanPage: React.FC = () => {
     loadRows,
     setCell,
     setNote,
+    setAssignee,
     markClean,
   } = useCreatePlanStore();
   const { data: settings } = useMicroplanSettings();
@@ -154,6 +165,21 @@ export const CreateMicroplanPage: React.FC = () => {
   const facilities = useMemo(() => facilitiesQ.data ?? [], [facilitiesQ.data]);
   const facilityIds = useMemo(() => facilities.map((f) => f.id), [facilities]);
   const usersQ = useFacilityUsers(facilityIds);
+  // "Assigned to" options: a row's facility users always; everyone assigned at
+  // or below the selected org unit only when Settings → Create Microplan allows
+  const { data: planSettings } = useMicroplanSettings();
+  const anyUserInOrgUnit = planSettings?.planning.assignAnyUserInOrgUnit ?? false;
+  const ouTeams = useMapTeams(orgUnitId, { enabled: ready && anyUserInOrgUnit });
+  const orgUnitUsers = useMemo(
+    () =>
+      ready && anyUserInOrgUnit
+        ? ouTeams.users.map((u) => ({ id: u.id, username: u.username, name: u.name }))
+        : [],
+    [ouTeams.users, ready, anyUserInOrgUnit]
+  );
+  // isLoading is false for a disabled query, so this is only the live fetches
+  const assigneesLoading = usersQ.isLoading || (anyUserInOrgUnit && ouTeams.isLoading);
+  const facilityUsers = usersQ.data ?? EMPTY_FACILITY_USERS;
   const planQ = useCreatedPlan(planId);
   const plan = planQ.data ?? null;
   const save = useSaveCreatedPlan();
@@ -315,6 +341,16 @@ export const CreateMicroplanPage: React.FC = () => {
   }, [gridRows, columns]);
   const pct = stats.cells ? Math.round((stats.filled / stats.cells) * 100) : 0;
 
+  // ---- assignment --------------------------------------------------------------
+  const onAssign = useCallback(
+    (rowKey: string, user: UserRef | null) => {
+      if (me) setAssignee(rowKey, user, me);
+    },
+    [me, setAssignee]
+  );
+  // every row with planned settlements must be assigned before submitting
+  const unassignedPlanned = useMemo(() => unassignedPlannedRows(gridRows), [gridRows]);
+
   // ---- persistence -------------------------------------------------------------
   const [dialog, setDialog] = useState<Dialog>(null);
   const [comment, setComment] = useState('');
@@ -323,8 +359,9 @@ export const CreateMicroplanPage: React.FC = () => {
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.kind === 'ok' ? 3500 : 8000);
+    // errors stay until dismissed: they explain what to do next
+    if (!toast || toast.kind === 'err') return;
+    const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -381,7 +418,13 @@ export const CreateMicroplanPage: React.FC = () => {
         setDialog(null);
         setConflict({ plan: next, remote: e.remote });
       } else {
-        setToast({ kind: 'err', text: `Could not save: ${(e as Error)?.message ?? e}` });
+        // e.g. a 502 from the DHIS2 gateway: explain it, and make clear the
+        // grid still holds every edit, so saving again later loses nothing.
+        const fe = describeError(e, 'save the microplan', 'DHIS2');
+        setToast({
+          kind: 'err',
+          text: `${fe.title}. ${fe.detail} Your changes are still here, unsaved${fe.retryable ? ' — save again when it’s back.' : '.'}`,
+        });
       }
     }
   };
@@ -391,7 +434,7 @@ export const CreateMicroplanPage: React.FC = () => {
 
   const onSubmit = () => {
     const reviewer = allUsers.find((u) => u.id === reviewerId);
-    if (!reviewer) return;
+    if (!reviewer || unassignedPlannedRows(gridRows).length > 0) return;
     void persist(
       buildPlan(
         { status: 'SUBMITTED', reviewer: { id: reviewer.id, name: reviewer.name, username: reviewer.username } },
@@ -694,6 +737,11 @@ export const CreateMicroplanPage: React.FC = () => {
                   staleKeys={staleKeys}
                   onCellChange={setCell}
                   onNoteChange={setNote}
+                  facilityUsers={facilityUsers}
+                  orgUnitUsers={orgUnitUsers}
+                  anyUserInOrgUnit={anyUserInOrgUnit}
+                  assigneesLoading={assigneesLoading}
+                  onAssign={onAssign}
                 />
                 {filtered.length === 0 && (
                   <p className="m-0 px-4 py-8 text-center text-[13px] text-muted">No rows match.</p>
@@ -724,12 +772,27 @@ export const CreateMicroplanPage: React.FC = () => {
               <button type="button" className={btn.ghost} onClick={() => setDialog(null)}>
                 Cancel
               </button>
-              <button type="button" className={btn.primary} disabled={!reviewerId || busy} onClick={onSubmit}>
+              <button
+                type="button"
+                className={btn.primary}
+                disabled={!reviewerId || busy || unassignedPlanned.length > 0}
+                onClick={onSubmit}
+              >
                 {busy ? 'Submitting…' : 'Submit'}
               </button>
             </>
           }
         >
+          {unassignedPlanned.length > 0 && (
+            <p
+              role="alert"
+              className="m-0 rounded-lg bg-rose-50 px-3 py-2 text-[12.5px] text-rose-800 ring-1 ring-inset ring-rose-200"
+            >
+              <strong>{unassignedPlanned.length.toLocaleString()}</strong> row(s) have planned settlements but no
+              one assigned — for example {unassignedPlanned[0].facility.name}. Assign each to a user in the
+              “Assigned to” column (their username becomes the team code) before submitting.
+            </p>
+          )}
           {stats.filled < stats.cells && (
             <p className="m-0 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800 ring-1 ring-inset ring-amber-200">
               {(stats.cells - stats.filled).toLocaleString()} of {stats.cells.toLocaleString()} cells are still
@@ -892,9 +955,9 @@ export const CreateMicroplanPage: React.FC = () => {
 
       {toast && (
         <div
-          role="status"
+          role={toast.kind === 'err' ? 'alert' : 'status'}
           className={cn(
-            'fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl px-4 py-2.5 text-[13px] font-medium shadow-float',
+            'fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl px-4 py-2.5 text-[13px] font-medium shadow-float sm:max-w-xl',
             toast.kind === 'ok' ? 'bg-ink text-white' : 'bg-flag text-white'
           )}
         >
