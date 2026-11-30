@@ -1,5 +1,6 @@
 import { useDataEngine } from '@dhis2/app-runtime';
 import { useQuery } from '@tanstack/react-query';
+import { cacheMs } from '../lib/environmentSettings';
 
 /**
  * Fetches the DHIS2 programs (activities) and their stages via
@@ -22,14 +23,13 @@ export interface Program {
   programStages: ProgramStage[];
 }
 
-const TEN_MIN = 10 * 60_000;
 
 export function usePrograms() {
   const engine = useDataEngine();
   return useQuery<Program[]>({
     queryKey: ['programs-list'],
-    staleTime: TEN_MIN,
-    gcTime: TEN_MIN * 2,
+    staleTime: cacheMs(),
+    gcTime: cacheMs() * 2,
     refetchOnWindowFocus: false,
     queryFn: async () => {
       const data: any = await engine.query({

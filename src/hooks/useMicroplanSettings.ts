@@ -41,7 +41,13 @@ export function useSaveMicroplanSettings() {
     mutationFn: ({ settings, updatedBy }: { settings: MicroplanSettings; updatedBy: string }) =>
       writeSettings(engine as any, settings, updatedBy),
     onSuccess: (saved) => {
+      const before = qc.getQueryData<MicroplanSettings>(SETTINGS_QUERY_KEY);
       qc.setQueryData(SETTINGS_QUERY_KEY, saved);
+      // Service URLs and limits feed many cached lookups whose keys don't
+      // carry them, so a changed environment refetches everything else.
+      if (JSON.stringify(before?.environment) !== JSON.stringify(saved.environment)) {
+        qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== SETTINGS_QUERY_KEY[0] });
+      }
       // Authorities are derived from the settings, so the permission cache has
       // to drop too or the admin keeps seeing the pre-save answer.
       qc.invalidateQueries({ queryKey: ['me', 'permissions'] });

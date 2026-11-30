@@ -7,6 +7,7 @@ import {
   CircularLoader,
   IconCalendar24,
   IconCopy24,
+  IconFlag24,
   IconLocation24,
   IconLock24,
   IconSettings24,
@@ -33,6 +34,7 @@ import { AccessSummary } from '../components/settings/AccessSummary';
 import { ReportingCyclePanel } from '../components/settings/ReportingCyclePanel';
 import { GpsSettingsPanel } from '../components/settings/GpsSettingsPanel';
 import { DuplicateSettingsPanel } from '../components/settings/DuplicateSettingsPanel';
+import { EnvironmentSettingsPanel } from '../components/settings/EnvironmentSettingsPanel';
 
 /**
  * Administration page, reachable only with F_ADMIN_MICROPLAN (or ALL).
@@ -49,7 +51,7 @@ import { DuplicateSettingsPanel } from '../components/settings/DuplicateSettings
  * honest.
  */
 
-type Section = 'roles' | 'groups' | 'cycle' | 'gps' | 'duplicates' | 'access';
+type Section = 'roles' | 'groups' | 'cycle' | 'gps' | 'duplicates' | 'environment' | 'access';
 
 const SECTIONS: { id: Section; label: string; icon: React.ReactElement }[] = [
   { id: 'roles', label: 'Role authorities', icon: <IconLock24 /> },
@@ -57,6 +59,7 @@ const SECTIONS: { id: Section; label: string; icon: React.ReactElement }[] = [
   { id: 'cycle', label: 'Reporting cycle', icon: <IconCalendar24 /> },
   { id: 'gps', label: 'GPS places', icon: <IconLocation24 /> },
   { id: 'duplicates', label: 'Duplicates', icon: <IconCopy24 /> },
+  { id: 'environment', label: 'Environment', icon: <IconFlag24 /> },
   { id: 'access', label: 'Your access', icon: <IconUser24 /> },
 ];
 
@@ -78,6 +81,8 @@ const fingerprint = (s: MicroplanSettings): string => {
     s.duplicates.allowReviewAll,
     s.duplicates.allowApproveAll,
     s.duplicates.shardLevel,
+    s.environment,
+    s.environmentReviewedAt,
   ]);
 };
 
@@ -226,7 +231,8 @@ export const SettingsPage: React.FC = () => {
             the roles themselves isn't an option. These grants are additive — they never
             remove access someone already has in DHIS2. The reporting cycle sets how
             microplan years and quarters are counted, GPS places controls Manage
-            Settlements, and Duplicates controls Manage Duplicates.
+            Settlements, Duplicates controls Manage Duplicates, and Environment holds the
+            service URLs, map defaults and limits for this deployment.
           </p>
         </div>
         <ButtonStrip>
@@ -323,6 +329,26 @@ export const SettingsPage: React.FC = () => {
             <DuplicateSettingsPanel
               value={draft.duplicates}
               onChange={(duplicates) => setDraft((d) => ({ ...d, duplicates }))}
+              disabled={save.isPending}
+            />
+          )}
+
+          {section === 'environment' && (
+            <EnvironmentSettingsPanel
+              value={draft.environment}
+              reviewedAt={draft.environmentReviewedAt}
+              // Editing a value counts as reviewing it; so does confirming the
+              // defaults explicitly. Either way it only sticks once saved.
+              onChange={(environment) =>
+                setDraft((d) => ({
+                  ...d,
+                  environment,
+                  environmentReviewedAt: d.environmentReviewedAt || new Date().toISOString(),
+                }))
+              }
+              onConfirm={() =>
+                setDraft((d) => ({ ...d, environmentReviewedAt: new Date().toISOString() }))
+              }
               disabled={save.isPending}
             />
           )}

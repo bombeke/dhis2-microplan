@@ -15,12 +15,12 @@ import {
   type SettlementRecord,
 } from '../lib/settlementRegistry';
 import { listGpsShardKeys, readGpsEdits, shardKeyOf, type GpsEdit } from '../lib/gpsEditStore';
+import { cacheMs } from '../lib/environmentSettings';
 
 /**
  * Data and access hooks for the Manage Settlements page.
  */
 
-const TEN_MIN = 10 * 60_000;
 type Engine = ReturnType<typeof useDataEngine>;
 
 async function fetchWithAncestors(engine: Engine, ids: string[]): Promise<OrgUnitWithAncestors[]> {
@@ -59,7 +59,7 @@ export function useOrgUnitWithAncestors(id: string | null) {
   return useQuery<OrgUnitWithAncestors | null>({
     queryKey: ['ou-with-ancestors', id],
     enabled: !!id,
-    staleTime: TEN_MIN,
+    staleTime: cacheMs(),
     queryFn: async () => (await fetchWithAncestors(engine, [id!]))[0] ?? null,
   });
 }
@@ -171,8 +171,8 @@ export function useSettlementRegister(ou: OrgUnitWithAncestors | null | undefine
   const query = useQuery({
     queryKey: ['settlement-register', key],
     enabled: !!scope,
-    staleTime: TEN_MIN,
-    gcTime: TEN_MIN * 1.5,
+    staleTime: cacheMs(),
+    gcTime: cacheMs() * 1.5,
     queryFn: ({ signal }) => {
       setLoaded(0);
       return fetchSettlementRegister(scope!, { signal, onProgress: setLoaded });

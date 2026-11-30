@@ -1,4 +1,5 @@
 import buffer from '@turf/buffer';
+import { getEnvironment } from './environmentSettings';
 
 /**
  * Access to the "Settlements_in_Nigeria" GRID3 settlement-NAMES FeatureServer.
@@ -14,10 +15,7 @@ import buffer from '@turf/buffer';
  * FeatureCollection suitable for a fill layer.
  */
 
-const DEFAULT_URL =
-  'https://services3.arcgis.com/BU6Aadhn6tbBEdyk/arcgis/rest/services/Settlements_in_Nigeria/FeatureServer/0';
-
-const DEFAULT_URL_LOCAL ="https://maps.jsinigeria.org/collections/public.ng_settlements/items.json"
+// Service URLs, buffer radii and page sizes come from Settings → Environment.
 const NAME_FIELD = 'set_name';
 
 const NAME_FIELD_LOCAL = 'settlement';
@@ -62,9 +60,10 @@ export async function fetchSettlementsByNameLocal(
     chunkSize?: number;
   }
 ): Promise<GeoJSON.FeatureCollection> {
-  const url = opts?.url ?? DEFAULT_URL_LOCAL;
-  const bufferMeters = opts?.bufferMeters ?? 500
-  const chunkSize = opts?.chunkSize ?? 100;
+  const env = getEnvironment();
+  const url = opts?.url ?? env.settlementItemsUrl;
+  const bufferMeters = opts?.bufferMeters ?? env.outreachBufferMeters;
+  const chunkSize = opts?.chunkSize ?? env.nameQueryChunkSize;
 
   const cleaned = Array.from(
     new Set(names.map((n) => n.trim()).filter((n) => n.length > 0))
@@ -130,9 +129,10 @@ export async function fetchSettlementsByName(
     chunkSize?: number;
   }
 ): Promise<GeoJSON.FeatureCollection> {
-  const url = opts?.url ?? DEFAULT_URL;
-  const bufferMeters = opts?.bufferMeters ?? 500; //500
-  const chunkSize = opts?.chunkSize ?? 100;
+  const env = getEnvironment();
+  const url = opts?.url ?? env.settlementNamesFeatureServerUrl;
+  const bufferMeters = opts?.bufferMeters ?? env.outreachBufferMeters;
+  const chunkSize = opts?.chunkSize ?? env.nameQueryChunkSize;
 
   const cleaned = Array.from(
     new Set(names.map((n) => n.trim()).filter((n) => n.length > 0))
@@ -211,9 +211,10 @@ export async function fetchSettlementsByState(
     pageSize?: number;
   }
 ): Promise<GeoJSON.FeatureCollection> {
-  const url = opts?.url ?? DEFAULT_URL;
-  const bufferMeters = opts?.bufferMeters ?? 150;
-  const pageSize = opts?.pageSize ?? 2000;
+  const env = getEnvironment();
+  const url = opts?.url ?? env.settlementNamesFeatureServerUrl;
+  const bufferMeters = opts?.bufferMeters ?? env.contextBufferMeters;
+  const pageSize = opts?.pageSize ?? env.featureServerPageSize;
 
   const out: GeoJSON.Feature[] = [];
   const stateName = state.trim();

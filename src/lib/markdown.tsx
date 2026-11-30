@@ -2,7 +2,7 @@ import React from 'react';
 
 /**
  * Minimal Markdown → JSX renderer for the in-app user guide. Covers exactly
- * the subset docs/USER_GUIDE.md uses (headings, hr, GFM pipe tables, bullet
+ * the subset USER_GUIDE.md uses (headings, hr, GFM pipe tables, bullet
  * and numbered lists, bold, inline code, links, images, paragraphs) — not a
  * general CommonMark implementation. Keeping the guide's source of truth as
  * one Markdown file (imported with Vite's `?raw`) avoids a duplicate,

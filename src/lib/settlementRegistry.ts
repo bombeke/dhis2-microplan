@@ -1,5 +1,6 @@
 import { sqlQuote } from './settlementsGeoservice';
 import { fold } from './settlementCatalog';
+import { getEnvironment } from './environmentSettings';
 
 /**
  * The settlement register behind the Manage Settlements page: every row of the
@@ -18,12 +19,8 @@ import { fold } from './settlementCatalog';
  * is a single linear scan.
  */
 
-export const SETTLEMENTS_ITEMS_URL =
-  'https://maps.jsinigeria.org/collections/public.ng_settlements/items.json';
-
-const PAGE = 10_000;
-const CONCURRENCY = 4;
-const MAX_PAGES = 80; // 800k — far beyond the register, guards a runaway loop
+// The register URL, page size, concurrency and page cap come from
+// Settings → Environment (settlementItemsUrl, settlementPageSize, …).
 const PROPERTIES = 'id,settlement,ward,lga,state,households,latitude,longitude,source';
 
 export type Polygonal = GeoJSON.Polygon | GeoJSON.MultiPolygon;
@@ -188,14 +185,14 @@ function toRecord(f: any): SettlementRecord | null {
   };
 }
 
-async function fetchPage(filter: string | null, offset: number, signal?: AbortSignal) {
+async function fetchPage(filter: string | null, offset: number, pageSize: number, signal?: AbortSignal) {
   const params = new URLSearchParams({
     properties: PROPERTIES,
-    limit: String(PAGE),
+    limit: String(pageSize),
     offset: String(offset),
   });
   if (filter) params.set('filter', filter);
-  const res = await fetch(`${SETTLEMENTS_ITEMS_URL}?${params.toString()}`, { signal });
+  const res = await fetch(`${getEnvironment().settlementItemsUrl}?${params.toString()}`, { signal });
   if (!res.ok) throw new Error(`Settlement register request failed (${res.status})`);
   const fc = await res.json();
   return (fc.features ?? []) as any[];
@@ -207,11 +204,13 @@ async function fetchAll(
   signal?: AbortSignal,
   onProgress?: (loaded: number) => void
 ): Promise<SettlementRecord[]> {
+  const { settlementPageSize: PAGE, settlementConcurrency: CONCURRENCY, settlementMaxPages: MAX_PAGES } =
+    getEnvironment();
   const out: SettlementRecord[] = [];
   const seen = new Set<string>();
   for (let page = 0; page < MAX_PAGES; page += CONCURRENCY) {
     const offsets = Array.from({ length: CONCURRENCY }, (_, i) => (page + i) * PAGE);
-    const pages = await Promise.all(offsets.map((o) => fetchPage(filter, o, signal)));
+    const pages = await Promise.all(offsets.map((o) => fetchPage(filter, o, PAGE, signal)));
     let done = false;
     for (const feats of pages) {
       for (const f of feats) {

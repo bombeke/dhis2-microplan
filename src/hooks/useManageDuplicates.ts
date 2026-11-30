@@ -17,12 +17,12 @@ import {
   type StoredDecisions,
 } from '../lib/duplicateStore';
 import { fetchProgramMeta, fetchTrackedEntity, type ProgramMeta } from '../lib/duplicateMerge';
+import { cacheMs } from '../lib/environmentSettings';
 
 /**
  * Data and access hooks for the Manage Duplicates page.
  */
 
-const TEN_MIN = 10 * 60_000;
 
 /* ---- access ------------------------------------------------------------------------ */
 
@@ -122,8 +122,8 @@ export function useOrgUnitIndex(orgUnitId: string | null) {
   return useQuery<OuIndex>({
     queryKey: ['dup-ou-index', orgUnitId],
     enabled: !!orgUnitId,
-    staleTime: TEN_MIN,
-    gcTime: TEN_MIN * 2,
+    staleTime: cacheMs(),
+    gcTime: cacheMs() * 2,
     queryFn: async () => {
       const data: any = await engine.query({
         self: {
@@ -155,7 +155,7 @@ export function useProgramMeta(programId: string | null) {
   return useQuery<ProgramMeta>({
     queryKey: ['dup-program-meta', programId],
     enabled: !!programId,
-    staleTime: TEN_MIN,
+    staleTime: cacheMs(),
     queryFn: () => fetchProgramMeta(engine as any, programId!),
   });
 }
@@ -186,7 +186,7 @@ export function useDuplicateScan(
     queryKey: ['dup-scan', key],
     enabled: !!key,
     staleTime: Infinity,
-    gcTime: TEN_MIN * 3,
+    gcTime: cacheMs() * 3,
     queryFn: () => readCachedScan(key!),
   });
 

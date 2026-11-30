@@ -183,7 +183,7 @@ body { margin: 0; background: var(--bg); color: var(--ink);
 
 /* ---- lazy org-unit tree loading hint ------------------------------------ */
 
-/* ---- in-app user guide (rendered from docs/USER_GUIDE.md) --------------- */
+/* ---- in-app user guide (rendered from USER_GUIDE.md) --------------- */
 .page--guide { max-width: 860px; }
 .guide { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
   box-shadow: var(--shadow); padding: 28px 32px 36px; }

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useDataEngine } from '@dhis2/app-runtime';
 import { useQuery } from '@tanstack/react-query';
 import { useOrgUnitRoots } from './useOrgUnits';
+import { cacheMs } from '../lib/environmentSettings';
 
 /**
  * Fetches all users the current user has access to, via
@@ -12,7 +13,6 @@ import { useOrgUnitRoots } from './useOrgUnits';
  * useMapTeams is the map page's org-unit-scoped variant.
  */
 
-const TEN_MIN = 10 * 60_000;
 
 export interface AppUser {
   id: string;
@@ -39,8 +39,8 @@ export function useUsers() {
   const engine = useDataEngine();
   return useQuery<AppUser[]>({
     queryKey: ['users-list'],
-    staleTime: TEN_MIN,
-    gcTime: TEN_MIN * 2,
+    staleTime: cacheMs(),
+    gcTime: cacheMs() * 2,
     refetchOnWindowFocus: false,
     queryFn: async () => {
       const data: any = await engine.query({
@@ -111,8 +111,8 @@ export function useMapTeams(orgUnitId: string | null) {
   const query = useQuery<MapTeam[]>({
     queryKey: ['users-list', 'map-dataview', rootIds.join(',')],
     enabled: rootIds.length > 0,
-    staleTime: TEN_MIN,
-    gcTime: TEN_MIN * 2,
+    staleTime: cacheMs(),
+    gcTime: cacheMs() * 2,
     refetchOnWindowFocus: false,
     queryFn: () => fetchDataViewUsers(engine, rootIds),
   });

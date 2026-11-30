@@ -12,6 +12,7 @@ import type {
 } from '../lib/analyticsEnrollments';
 import type { Settlement, TrackerPoint } from '../types';
 import { fetchSettlementsByState } from '@/lib/settlementsGeoservice';
+import { cacheMs } from '../lib/environmentSettings';
 
 /**
  * Assembles the three overlays requested for a SELECTED org unit:
@@ -25,7 +26,6 @@ import { fetchSettlementsByState } from '@/lib/settlementsGeoservice';
  * LGA, ward or facility catchment alike.
  */
 
-const TEN_MIN = 10 * 60_000;
 
 export interface WeekSettlements {
   week: number; // 1..5
@@ -105,8 +105,8 @@ export function useSelectedOrgUnitLayers(
       opts?.teamCode ?? '',
     ],
     enabled: !!orgUnitId && !!opts?.program && !!opts?.uploadedById && !!opts?.analyticsPeriod,
-    staleTime: TEN_MIN,
-    gcTime: TEN_MIN * 2,
+    staleTime: cacheMs(),
+    gcTime: cacheMs() * 2,
     queryFn: async () => {
 
       const id = orgUnitId as string;

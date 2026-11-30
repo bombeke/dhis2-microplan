@@ -1,5 +1,6 @@
 import { useDataEngine } from '@dhis2/app-runtime';
 import { useQuery } from '@tanstack/react-query';
+import { cacheMs } from '../lib/environmentSettings';
 
 /**
  * Every DHIS2 user group the current user can see, with its real membership.
@@ -9,7 +10,6 @@ import { useQuery } from '@tanstack/react-query';
  * otherwise the transfer list looks like the group is empty when it isn't.
  */
 
-const TEN_MIN = 10 * 60_000;
 
 export interface AppUserGroup {
   id: string;
@@ -22,8 +22,8 @@ export function useUserGroups() {
   const engine = useDataEngine();
   return useQuery<AppUserGroup[]>({
     queryKey: ['user-groups'],
-    staleTime: TEN_MIN,
-    gcTime: TEN_MIN * 2,
+    staleTime: cacheMs(),
+    gcTime: cacheMs() * 2,
     refetchOnWindowFocus: false,
     queryFn: async () => {
       const data: any = await engine.query({

@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import bbox from '@turf/bbox';
 import type { Settlement, FlagResult, TrackerPoint } from '../types';
 import { basemapStyle, type Basemap, type OverlayToggles } from '../lib/basemaps';
+import { getEnvironment, mapCenter } from '../lib/environmentSettings';
 import type { EntityProfile } from '../lib/analyticsEnrollments';
 import type { SelectedOrgUnitLayers } from '../hooks/useSelectedOrgUnitLayers';
 import { TrackedEntityProfileCard } from './TrackedEntityProfileCard';
@@ -262,8 +263,8 @@ export const Dhis2Map: React.FC<{
     const map = new maplibregl.Map({
       container: ref.current,
       style: basemapStyle(basemap),
-      center: [8.6753, 9.082], // Nigeria
-      zoom: 5.5,
+      center: mapCenter(),
+      zoom: getEnvironment().mapZoom,
       attributionControl: { compact: true },
       // smooth-zoom feel
       scrollZoom: true,

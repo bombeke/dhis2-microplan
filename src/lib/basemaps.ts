@@ -1,4 +1,5 @@
 import type maplibregl from 'maplibre-gl';
+import { getEnvironment } from './environmentSettings';
 
 /**
  * Basemap registry — mirrors the default basemap choices offered by the DHIS2
@@ -20,62 +21,43 @@ export interface Basemap {
   thumbnailColor: string; // small swatch in the picker
 }
 
-export const BASEMAPS: Basemap[] = [
-  {
-    id: 'osmLight',
-    name: 'OSM Light',
-    config: {
-      url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-      attribution: '© OpenStreetMap contributors',
-      subdomains: ['a', 'b', 'c'],
-      maxZoom: 19,
+/**
+ * The basemap list, built from Settings → Environment so a deployment can
+ * point at its own tile servers. Built on each call (it is five objects) so a
+ * saved settings change shows up without a reload.
+ */
+export function getBasemaps(): Basemap[] {
+  const b = getEnvironment().basemaps;
+  const osm = (id: string, name: string, thumbnailColor: string): Basemap => ({
+    id,
+    name,
+    config: { url: b.osmTileUrl, attribution: b.osmAttribution, subdomains: ['a', 'b', 'c'], maxZoom: 19 },
+    thumbnailColor,
+  });
+  return [
+    osm('osmLight', 'OSM Light', '#e8e8e8'),
+    osm('osm', 'OSM Standard', '#aadaa0'),
+    osm('osmDark', 'OSM Dark', '#1b232d'),
+    {
+      id: 'imagery',
+      name: 'Satellite imagery',
+      config: { url: b.imageryTileUrl, attribution: b.imageryAttribution, maxZoom: 19 },
+      thumbnailColor: '#3b5e3a',
     },
-    thumbnailColor: '#e8e8e8',
-  },
-  {
-    id: 'osm',
-    name: 'OSM Standard',
-    config: {
-      url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-      attribution: '© OpenStreetMap contributors',
-      subdomains: ['a', 'b', 'c'],
-      maxZoom: 19,
-    },
-    thumbnailColor: '#aadaa0',
-  },
-  {
-    id: 'osmDark',
-    name: 'OSM Dark',
-    config: {
-      url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-      attribution: '© OpenStreetMap contributors',
-      subdomains: ['a', 'b', 'c'],
-      maxZoom: 19,
-    },
-    thumbnailColor: '#1b232d',
-  },
-  {
-    id: 'imagery',
-    name: 'Satellite imagery',
-    config: {
-      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      attribution: 'Tiles © Esri',
-      maxZoom: 19,
-    },
-    thumbnailColor: '#3b5e3a',
-  },
-  {
-    id: 'none',
-    name: 'No basemap',
-    config: null,
-    thumbnailColor: '#0b1014',
-  },
-];
+    { id: 'none', name: 'No basemap', config: null, thumbnailColor: '#0b1014' },
+  ];
+}
 
-export const DEFAULT_BASEMAP_ID = 'osmLight';
+/** The basemap the map opens with, from Settings → Environment. */
+export const defaultBasemapId = () => getEnvironment().basemaps.defaultBasemapId;
 
-export const getBasemap = (id: string): Basemap =>
-  BASEMAPS.find((b) => b.id === id) ?? BASEMAPS[0];
+/** Look up a basemap; an empty or unknown id means the configured default. */
+export const getBasemap = (id: string): Basemap => {
+  const all = getBasemaps();
+  return (
+    all.find((b) => b.id === id) ?? all.find((b) => b.id === defaultBasemapId()) ?? all[0]
+  );
+};
 
 /**
  * Overlay layer toggles. These mirror the thematic/event/boundary layer
@@ -121,7 +103,7 @@ export function basemapStyle(basemap?: Basemap): maplibregl.StyleSpecification {
   }
   return {
     version: 8,
-    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
+    glyphs: getEnvironment().basemaps.glyphsUrl,
     sources,
     layers: layers.length
       ? layers

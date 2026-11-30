@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { IconChevronDown16, IconChevronUp16, IconLegend16, Switch } from '@dhis2/ui';
 import { useStore } from '../store/useStore';
-import { BASEMAPS, type OverlayToggles } from '../lib/basemaps';
+import { defaultBasemapId, getBasemaps, type OverlayToggles } from '../lib/basemaps';
 import { cardLabel, cn, floatCard } from '../lib/ui';
 
 /**
@@ -37,7 +37,9 @@ const OVERLAY_SECTIONS: {
 ];
 
 export const LayerControl: React.FC<{ defaultOpen?: boolean }> = ({ defaultOpen = true }) => {
-  const { basemapId, setBasemapId, overlays, toggleOverlay } = useStore();
+  const { basemapId: storedBasemapId, setBasemapId, overlays, toggleOverlay } = useStore();
+  // '' = not picked yet this session → the configured default
+  const basemapId = storedBasemapId || defaultBasemapId();
   const [open, setOpen] = useState(defaultOpen);
 
   return (
@@ -61,7 +63,7 @@ export const LayerControl: React.FC<{ defaultOpen?: boolean }> = ({ defaultOpen 
           <div>
             <div className={cardLabel}>Basemap</div>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
-              {BASEMAPS.map((b) => (
+              {getBasemaps().map((b) => (
                 <button
                   key={b.id}
                   type="button"

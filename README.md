@@ -10,6 +10,9 @@ which replaced Create React App with Vite + React 18) using `@dhis2/app-runtime`
 `@dhis2/ui`, `@dhis2/analytics`, MapLibre GL, Supercluster, FlexSearch, Turf,
 and React Query / Zustand.
 
+**Using the app?** See the [User Guide](USER_GUIDE.md). The same guide is
+built into the app and opens from the **?** button in the app bar.
+
 ---
 
 ## Running
@@ -206,10 +209,10 @@ src/
               map picker, dialogs), duplicates/ (Manage Duplicates grid,
               profile and merge dialogs)
   pages/      AppShell (orchestration), Map/Files/Upload/Export/Guide/Settings pages
-  docs/       USER_GUIDE.md (rendered in-app from the app bar's ? button)
   store/      Zustand store
   types/      shared domain types
 
+USER_GUIDE.md                user guide (also bundled and rendered in-app, ? button)
 d2.config.js                 app manifest + viteConfigExtensions pointer
 vite.config.extensions.mts   Vite overrides (es worker, @/ alias, dep prebundle)
 pnpm-workspace.yaml          pnpm 11 settings (hoist, engine, build approvals)
@@ -239,7 +242,7 @@ The fallback is strictly additive — it can widen access but never revoke an
 authority DHIS2 grants, so the DHIS2 permission model stays authoritative. It
 exists because granting a custom authority the proper way needs rights over
 DHIS2 user roles that microplan programme staff often don't hold. See
-`lib/microplanSettings.ts` for the stored shape and `src/docs/USER_GUIDE.md`
+`lib/microplanSettings.ts` for the stored shape and [`USER_GUIDE.md`](USER_GUIDE.md)
 §10 for the administrator-facing documentation. The Create Microplan workflow
 (draft → submitted → approved / sent back) is in `lib/createdPlanStore.ts`
 and §4 of the guide.

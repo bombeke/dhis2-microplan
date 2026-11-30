@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchSettlementsByNameLocal } from '../lib/settlementsGeoservice';
 import type { WeekSettlements } from './useSelectedOrgUnitLayers';
+import { cacheMs } from '../lib/environmentSettings';
 
-const TEN_MIN = 1 * 60_000;
 
 export interface WeekGeojson {
   week: number;
@@ -15,7 +15,7 @@ export interface WeekGeojson {
  * NAME and return the geojson per week, so the map can draw a fill layer with a
  * distinct colour per outreach week.
  *
- * Cached 10 min per (week → names) signature; only runs when there are names.
+ * Cached per (week → names) signature for the configured cache time; only runs when there are names.
  */
 export function useSettlementGeoservice(weekSettlements: WeekSettlements[] | undefined) {
   // stable signature keyed on name + ward + state, since all three now scope the query
@@ -32,8 +32,8 @@ export function useSettlementGeoservice(weekSettlements: WeekSettlements[] | und
   return useQuery<WeekGeojson[]>({
     queryKey: ['settlement-geoservice-local', signature],
     enabled: !!weekSettlements && weekSettlements.some((w) => w.settlements.length > 0),
-    staleTime: TEN_MIN,
-    gcTime: TEN_MIN * 2,
+    staleTime: cacheMs(),
+    gcTime: cacheMs() * 2,
     queryFn: async () => {
       const results: WeekGeojson[] = [];
       for (const w of weekSettlements ?? []) {

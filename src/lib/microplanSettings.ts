@@ -4,6 +4,12 @@ import {
   isReportingCycle,
   type ReportingCycle,
 } from './planSchedule';
+import {
+  applyEnvironment,
+  DEFAULT_ENVIRONMENT,
+  normaliseEnvironment,
+  type EnvironmentSettings,
+} from './environmentSettings';
 
 /**
  * App-level access settings, persisted in the DHIS2 dataStore at
@@ -35,6 +41,12 @@ import {
  * Create Microplan page lays out yearly and quarterly plans — `gps`, the
  * Manage Settlements switches (see GpsSettings below), and `duplicates`, the
  * Manage Duplicates detection attributes and switches (DuplicateSettings).
+ *
+ * `environment` holds the deployment-specific values that used to be
+ * constants — service URLs, map defaults, paging limits, cache lifetimes (see
+ * environmentSettings.ts). `environmentReviewedAt` stays empty until an
+ * administrator has confirmed those values for their deployment; while it is
+ * empty the app runs on the built-in defaults and nags administrators.
  *
  * `groupMembers` lets an admin put a user into a microplan group without
  * touching DHIS2 group metadata (again, an authority they may not have). Real
@@ -268,6 +280,10 @@ export interface MicroplanSettings {
   gps: GpsSettings;
   /** Manage Duplicates preferences */
   duplicates: DuplicateSettings;
+  /** deployment-specific service URLs, map defaults and limits */
+  environment: EnvironmentSettings;
+  /** ISO time an administrator confirmed `environment`; '' = still on defaults */
+  environmentReviewedAt: string;
 }
 
 export const SETTINGS_VERSION = 1;
@@ -282,6 +298,8 @@ export const emptySettings = (): MicroplanSettings => ({
   reportingCycle: DEFAULT_REPORTING_CYCLE,
   gps: { ...DEFAULT_GPS_SETTINGS },
   duplicates: { ...DEFAULT_DUPLICATE_SETTINGS, attributes: [] },
+  environment: { ...DEFAULT_ENVIRONMENT, basemaps: { ...DEFAULT_ENVIRONMENT.basemaps } },
+  environmentReviewedAt: '',
 });
 
 /**
@@ -320,6 +338,9 @@ export function normaliseSettings(raw: unknown): MicroplanSettings {
       : DEFAULT_REPORTING_CYCLE,
     gps: normaliseGps(src.gps),
     duplicates: normaliseDuplicates(src.duplicates),
+    environment: normaliseEnvironment(src.environment),
+    environmentReviewedAt:
+      typeof src.environmentReviewedAt === 'string' ? src.environmentReviewedAt : '',
   };
 }
 
@@ -335,9 +356,15 @@ export async function readSettings(engine: Engine): Promise<MicroplanSettings> {
     const res: any = await engine.query({
       s: { resource: `dataStore/${NAMESPACE}/${SETTINGS_KEY}` },
     });
-    return normaliseSettings(res.s);
+    const settings = normaliseSettings(res.s);
+    applyEnvironment(settings.environment);
+    return settings;
   } catch (e) {
-    if (isMissing(e)) return emptySettings();
+    if (isMissing(e)) {
+      const settings = emptySettings();
+      applyEnvironment(settings.environment);
+      return settings;
+    }
     throw e;
   }
 }
@@ -355,6 +382,7 @@ export async function writeSettings(
     updatedBy,
   };
   await putKey(engine, SETTINGS_KEY, payload);
+  applyEnvironment(payload.environment);
   return payload;
 }
 

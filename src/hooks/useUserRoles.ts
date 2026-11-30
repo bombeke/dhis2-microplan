@@ -1,5 +1,6 @@
 import { useDataEngine } from '@dhis2/app-runtime';
 import { useQuery } from '@tanstack/react-query';
+import { cacheMs } from '../lib/environmentSettings';
 
 /**
  * Every DHIS2 user role the current user can see, for the Settings page's
@@ -10,7 +11,6 @@ import { useQuery } from '@tanstack/react-query';
  * leave alone, because a settings grant on top of them changes nothing.
  */
 
-const TEN_MIN = 10 * 60_000;
 
 export interface AppUserRole {
   id: string;
@@ -23,8 +23,8 @@ export function useUserRoles() {
   const engine = useDataEngine();
   return useQuery<AppUserRole[]>({
     queryKey: ['user-roles'],
-    staleTime: TEN_MIN,
-    gcTime: TEN_MIN * 2,
+    staleTime: cacheMs(),
+    gcTime: cacheMs() * 2,
     refetchOnWindowFocus: false,
     queryFn: async () => {
       const data: any = await engine.query({

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useConfig, useDataEngine } from '@dhis2/app-runtime';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { readOrgUnitLevel, setOrgUnitCacheScope, writeOrgUnitLevel } from '../lib/orgUnitCache';
+import { cacheMs } from '../lib/environmentSettings';
 
 /**
  * Retrieving 50k+ wards by State -> Ward -> facility without melting the
@@ -270,7 +271,6 @@ export interface FlatOrgUnit {
   parentId: string | null;
 }
 
-const TEN_MIN = 10 * 60_000;
 
 async function fetchAllOrgUnits(
   engine: ReturnType<typeof useDataEngine>,
@@ -325,8 +325,8 @@ export function useOrgUnitHierarchy(enabled = true) {
   return useQuery<FlatOrgUnit[]>({
     queryKey: ['ou-hierarchy-all'],
     enabled,
-    staleTime: TEN_MIN, // do not consider stale (no refetch) for 10 min
-    gcTime: TEN_MIN * 2, // keep in cache well beyond that
+    staleTime: cacheMs(), // not stale (no refetch) for Settings → Environment cache minutes
+    gcTime: cacheMs() * 2, // keep in cache well beyond that
     refetchOnMount: false,
     refetchOnWindowFocus: false,
     queryFn: () => fetchAllOrgUnits(engine),

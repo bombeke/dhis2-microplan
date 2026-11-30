@@ -5,6 +5,7 @@ import {
   type DimensionGroup,
   type DimensionOption,
 } from '../lib/programDimensions';
+import { cacheMs } from '../lib/environmentSettings';
 
 /**
  * A program's tracked-entity attributes and program-stage data elements,
@@ -16,7 +17,6 @@ import {
  * hook is just the cached, component-facing wrapper.
  */
 
-const TEN_MIN = 10 * 60_000;
 
 export type { DimensionGroup, DimensionOption };
 
@@ -25,8 +25,8 @@ export function useProgramDimensions(programId: string | null | undefined) {
   return useQuery<DimensionGroup[]>({
     queryKey: ['program-dimensions', programId],
     enabled: !!programId,
-    staleTime: TEN_MIN,
-    gcTime: TEN_MIN * 2,
+    staleTime: cacheMs(),
+    gcTime: cacheMs() * 2,
     refetchOnWindowFocus: false,
     queryFn: () => fetchProgramDimensionGroups(engine as any, programId as string),
   });

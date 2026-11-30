@@ -17,7 +17,10 @@ import tailwindcss from '@tailwindcss/vite';
  *    `new Worker(new URL('…', import.meta.url), { type: 'module' })`. Vite needs
  *    the ES worker format to emit it correctly in the production build.
  *  - resolve.alias: lets source import from '@/lib/…' instead of long relative
- *    paths. Keep this in sync with tsconfig's paths.
+ *    paths, and '@root/…' for files at the project root (USER_GUIDE.md).
+ *    The platform builds from a copy of src/ under .d2/shell, so a relative
+ *    '../../' import out of src/ would not resolve; the aliases are absolute.
+ *    Keep this in sync with tsconfig's paths.
  *  - optimizeDeps.include: pre-bundle the heavier ESM map/geo libs so the dev
  *    server doesn't pay a re-optimize cost on first navigation.
  *  - assetsInclude: ship .pmtiles archives placed under the app as static
@@ -32,6 +35,7 @@ const config = {
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@root': fileURLToPath(new URL('.', import.meta.url)),
     },
   },
   optimizeDeps: {

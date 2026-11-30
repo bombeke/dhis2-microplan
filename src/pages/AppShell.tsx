@@ -38,6 +38,8 @@ import { ExportPage } from './ExportPage';
 import { GuidePage } from './GuidePage';
 import { SettingsPage } from './SettingsPage';
 import { Footer } from './Footer';
+import { getEnvironment } from '../lib/environmentSettings';
+import { useMicroplanSettings } from '../hooks/useMicroplanSettings';
 
 /**
  * Top-level shell: a branded app bar, a nav row, and a hash-routed page area.
@@ -52,7 +54,7 @@ import { Footer } from './Footer';
  *  #/files    — catalogue of uploaded microplans
  *  #/upload   — dedicated upload page (parses + saves to dataStore)
  *  #/export   — analytics data download (CSV/JSON)
- *  #/guide    — in-app rendering of docs/USER_GUIDE.md
+ *  #/guide    — in-app rendering of USER_GUIDE.md
  *  #/settings — who can do what (F_ADMIN_MICROPLAN only)
  *
  * The nav row carries *destinations you work in*, in the order the job flows:
@@ -68,11 +70,9 @@ import { Footer } from './Footer';
  * job rather than the tools around it.
  *
  * `program` is the DHIS2 tracker program whose enrollment/event points are
- * drawn on the map. Wire it from app config / a program picker as needed.
+ * drawn on the map when none is picked in the map filter. Both it and the
+ * app's display title come from Settings → Environment.
  */
-const PROGRAM: string | undefined = undefined; // set to your tracker program UID
-
-const APP_TITLE = 'Outreach Microplan & Coverage';
 
 interface NavItem {
   route: Route;
@@ -113,6 +113,7 @@ export const AppShell: React.FC = () => {
   const searchWorker = useSearchWorker();
   const { permissions, isLoading: permLoading } = useUserPermissions();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { data: settings } = useMicroplanSettings();
 
   // Until /api/me answers we know nothing, so `canView` defaults open and the
   // loader below is what the user actually sees; the rest default closed, so a
@@ -187,7 +188,7 @@ export const AppShell: React.FC = () => {
         </header>
         <div className="flex-1 overflow-auto bg-canvas">
           <div className="page">
-            <NoticeBox error title={`You don't have permission to view ${APP_TITLE}`}>
+            <NoticeBox error title={`You don't have permission to view ${getEnvironment().appTitle}`}>
               Ask your DHIS2 administrator to grant the <code>F_VIEW_MICROPLAN</code> authority to
               your user role, or to add one of your roles or groups on the app's Settings page.
             </NoticeBox>
@@ -341,8 +342,24 @@ export const AppShell: React.FC = () => {
         </div>
       )}
 
+      {/* The environment defaults point at one deployment's services, so an
+          administrator is reminded until they have confirmed them. */}
+      {canAdmin && settings && !settings.environmentReviewedAt && route !== 'settings' && (
+        <div className="border-b border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900 sm:px-6">
+          This app is running on built-in default service URLs and map settings.{' '}
+          <button
+            type="button"
+            className="font-semibold underline"
+            onClick={() => navigate('settings')}
+          >
+            Review them in Settings → Environment
+          </button>
+          .
+        </div>
+      )}
+
       <div className="min-h-0 flex-1 overflow-auto bg-canvas">
-        {route === 'map' && <MapPage program={PROGRAM} />}
+        {route === 'map' && <MapPage program={getEnvironment().defaultMapProgramId || undefined} />}
         {route === 'create' && canPlan && <CreateMicroplanPage />}
         {route === 'settlements' && canSettlements && <ManageSettlementsPage />}
         {route === 'duplicates' && canDuplicates && <ManageDuplicatesPage />}

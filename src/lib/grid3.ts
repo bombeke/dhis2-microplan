@@ -1,4 +1,5 @@
 import bbox from '@turf/bbox';
+import { getEnvironment } from './environmentSettings';
 
 /**
  * GRID3 NGA Settlement Extents v4.0 access.
@@ -11,9 +12,6 @@ import bbox from '@turf/bbox';
  * geometry intersects that envelope. This works for any org-unit level (state,
  * LGA, ward, facility catchment) as long as the unit has geometry in DHIS2.
  */
-
-const DEFAULT_GRID3_URL =
-  'https://services3.arcgis.com/BU6Aadhn6tbBEdyk/arcgis/rest/services/GRID3_NGA_settlement_extents_v4_0/FeatureServer/0';
 
 export interface Grid3Settlement {
   id?: string | number | undefined; // block_id
@@ -54,8 +52,8 @@ export async function fetchGrid3ByEnvelope(
   envelope: [number, number, number, number],
   opts?: { url?: string; maxPages?: number; pageSize?: number; signal?: AbortSignal }
 ): Promise<Grid3FetchResult> {
-  const url = opts?.url ?? DEFAULT_GRID3_URL;
-  const pageSize = opts?.pageSize ?? 2000;
+  const url = opts?.url ?? getEnvironment().grid3ExtentsFeatureServerUrl;
+  const pageSize = opts?.pageSize ?? getEnvironment().featureServerPageSize;
   const maxPages = opts?.maxPages ?? 10; // cap to avoid pulling all of Nigeria
   const [minX, minY, maxX, maxY] = envelope;
 

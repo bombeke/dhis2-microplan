@@ -1,4 +1,5 @@
 import { sqlQuote } from './settlementsGeoservice';
+import { getEnvironment } from './environmentSettings';
 
 /**
  * The settlement list behind each week cell of the Create Microplan grid.
@@ -22,9 +23,7 @@ import { sqlQuote } from './settlementsGeoservice';
  *    ~15 rows on screen however many match.
  */
 
-const ITEMS_URL = 'https://maps.jsinigeria.org/collections/public.ng_settlements/items.json';
-const PAGE = 10_000;
-const MAX_PAGES = 30; // 300k — far beyond any real ward, guards a runaway loop
+// The register URL, page size and page cap come from Settings → Environment.
 
 export interface SettlementOption {
   id: string;
@@ -58,6 +57,8 @@ const stateKey = (s: string) =>
   fold(s).replace(/^[a-z]{2}\s+/, '').replace(/\s+state$/, '').trim();
 
 async function fetchByWardName(ward: string, signal?: AbortSignal): Promise<any[]> {
+  const { settlementItemsUrl: ITEMS_URL, settlementPageSize: PAGE, settlementMaxPages: MAX_PAGES } =
+    getEnvironment();
   const out: any[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
     const params = new URLSearchParams({

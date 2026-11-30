@@ -45,7 +45,7 @@ them mid-task and leave again rather than working in them:
   your user roles, and shortcuts to the User guide and — if you're an
   administrator — Settings.
 
-![Microplanning App](images/screenshot_main.png)
+![Microplanning App](public/images/screenshot_main.png)
 
 ---
 
@@ -113,7 +113,7 @@ in, confirming which DHIS2 account you're using.
 
 Go to **Upload** in the navigation bar.
 
-![Microplanning Uploading](images/screenshot_uploadfile.png)
+![Microplanning Uploading](public/images/screenshot_uploadfile.png)
 
 ### 3.1 Prepare your file
 
@@ -141,14 +141,14 @@ across many weeks, and a settlement can belong to multiple teams.
 
 1. Click **Choose or drop a file**, or drag a file onto the upload box.
 
-   ![Microplanning Uploading File](images/screenshot_uploadfile.png)
+   ![Microplanning Uploading File](public/images/screenshot_uploadfile.png)
 
 2. Wait for parsing to finish — a status line shows how many rows were read,
    and a preview table shows the first 8 rows so you can sanity-check that
    columns were recognised correctly (team, state, LGA, ward, facility, and
    a visit count per week).
 
-   ![Microplanning Upload Preview](images/screenshot_uploadpreview.png)
+   ![Microplanning Upload Preview](public/images/screenshot_uploadpreview.png)
 
 3. Fill in the three required fields that appear once a file is parsed:
    - **Activity / program** — the DHIS2 tracker program this microplan
@@ -157,7 +157,7 @@ across many weeks, and a settlement can belong to multiple teams.
    - **Organisation unit** — the org unit (e.g. State or LGA) the plan sits
      under. Use the expandable tree to drill down; click a name to select it.
 
-    ![Microplanning Upload Save](images/screenshot_uploadsave.png)
+    ![Microplanning Upload Save](public/images/screenshot_uploadsave.png)
 
 4. Click **Save to dataStore**. The app resolves settlement boundaries for
    every ward in the file (using the configured settlement-geometry source —
@@ -825,7 +825,7 @@ and when.
   confirm). Only visible if you hold `F_DELETE_MICROPLAN` (or `ALL`).
 - **+ Upload new** — shortcut to the Upload page.
 
-![Microplanning Files](images/screenshot_fileview.png)
+![Microplanning Files](public/images/screenshot_fileview.png)
 
 If nothing has been uploaded yet, the page tells you so and points you to
 **Upload new**.
@@ -947,7 +947,7 @@ On the map itself:
 - **Flagged (red) points** — visits recorded **outside** the team's assigned
   settlements. These are the out-of-bounds cases to follow up on.
 
-  ![Microplanning Uploading](images/screenshot_points.png)
+  ![Microplanning Uploading](public/images/screenshot_points.png)
 
 - **Outreach weeks panel** — when a team is selected, a panel in the
   bottom-left lists one colour-coded chip per week that team has assignments
@@ -956,7 +956,7 @@ On the map itself:
   shading, tick it again to bring it back — handy for isolating one week's
   outreach area without losing the others.
 
-  ![Microplanning Map](images/screenshot_display.png)
+  ![Microplanning Map](public/images/screenshot_display.png)
 
 ### 8.5 Layers and point layers
 
@@ -1379,7 +1379,34 @@ an authority, exactly like the GPS switches:
 unit at this level (default 3), so reviewers in different areas never write
 the same key. Changing it affects new records only.
 
-### 10.7 Your access
+### 10.7 Environment
+
+The values that depend on where the app is deployed. Each one starts at a
+built-in default, but those defaults point at one particular deployment's
+services. Review them for yours:
+
+- **General** — the app title, and the **Default map program**: the tracker
+  program the map shows when none is picked in the map filter. Pick it by
+  name (type to search); its UID is what gets saved. *No default program* is
+  the built-in default.
+- **Settlement services** — the settlement register's `items.json` URL
+  (pg_featureserv), and the ArcGIS FeatureServer layers for settlement names
+  and GRID3 settlement extents.
+- **Paging and limits** — page sizes, the page limit, parallel requests, the
+  radius drawn around a settlement point, and how many minutes lookups are
+  cached for.
+- **Map** — the initial centre and zoom, the street and satellite tile URLs
+  with their attributions, the map font (glyphs) URL, and the default basemap.
+
+A field still holding its built-in value has *(default)* after its name. Until an
+administrator confirms the values, by editing any of them or by pressing
+**Confirm these values**, and then saves, administrators see a reminder
+above every page. **Reset all to built-in defaults** puts every field back.
+After you save a change, cached lookups are fetched again from the new
+services. A map that is already open keeps its starting position until the
+page is reloaded.
+
+### 10.8 Your access
 
 A read-only summary of how your own access resolves: the account you're signed
 in as, your user roles, the groups you count as a member of, and — for every

@@ -7,7 +7,6 @@ import type {
   GeoSourceConfig,
 } from '../types';
 import {
-  DEFAULT_BASEMAP_ID,
   DEFAULT_OVERLAYS,
   type OverlayToggles,
 } from '../lib/basemaps';
@@ -141,7 +140,7 @@ export const useStore = create<AppState>((set) => ({
         : [...s.activeMicroplanIds, id],
     })),
 
-  basemapId: DEFAULT_BASEMAP_ID,
+  basemapId: '', // '' = the default from Settings → Environment
   setBasemapId: (basemapId) => set({ basemapId }),
   overlays: DEFAULT_OVERLAYS,
   toggleOverlay: (key) =>

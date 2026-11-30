@@ -3,6 +3,8 @@ import maplibregl from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import bbox from '@turf/bbox';
 import { buildClusterLayers, clustersFor } from '../lib/clustering';
+import { basemapStyle, getBasemap } from '../lib/basemaps';
+import { getEnvironment, mapCenter } from '../lib/environmentSettings';
 import type { Settlement, FlagResult, GeoSourceConfig } from '../types';
 
 /**
@@ -29,9 +31,9 @@ export const MapView: React.FC<{
 
     const map = new maplibregl.Map({
       container: ref.current,
-      style: 'https://demotiles.maplibre.org/style.json',
-      center: [8.6753, 9.082], // Nigeria
-      zoom: 5.5,
+      style: basemapStyle(getBasemap('')),
+      center: mapCenter(),
+      zoom: getEnvironment().mapZoom,
     });
     mapRef.current = map;
 

@@ -1,12 +1,12 @@
 import { useDataEngine } from '@dhis2/app-runtime';
 import { useQuery } from '@tanstack/react-query';
+import { cacheMs } from '../lib/environmentSettings';
 
 /**
  * Fetches organisationUnitLevels (level number + name, e.g. 3 → "LGA") so the
  * FilterMap can show levels as "Name (Level N)" instead of a bare number.
  * Cached for 10 minutes.
  */
-const TEN_MIN = 10 * 60_000;
 
 export interface OrgUnitLevel {
   level: number;
@@ -18,8 +18,8 @@ export function useOrgUnitLevels() {
   const engine = useDataEngine();
   return useQuery<OrgUnitLevel[]>({
     queryKey: ['ou-levels'],
-    staleTime: TEN_MIN,
-    gcTime: TEN_MIN * 2,
+    staleTime: cacheMs(),
+    gcTime: cacheMs() * 2,
     refetchOnWindowFocus: false,
     queryFn: async () => {
       const data: any = await engine.query({

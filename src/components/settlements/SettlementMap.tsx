@@ -3,6 +3,7 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import bbox from '@turf/bbox';
 import { getBasemap } from '../../lib/basemaps';
+import { getEnvironment, mapCenter } from '../../lib/environmentSettings';
 import type { GeoValue, GpsMethod } from '../../lib/gpsEditStore';
 import type { Polygonal, SettlementRecord } from '../../lib/settlementRegistry';
 import { hasGps } from '../../lib/settlementRows';
@@ -57,7 +58,6 @@ const BASE_OPTIONS = [
   { id: 'osmDark', label: 'Dark' },
 ] as const;
 
-const NIGERIA: [number, number] = [8.6753, 9.082];
 
 type Props2 = Record<string, string | number | boolean | null>;
 interface HoverInfo {
@@ -228,8 +228,8 @@ export const SettlementMap: React.FC<Props> = ({
         sources: {},
         layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#eef2f6' } }],
       },
-      center: NIGERIA,
-      zoom: 5.5,
+      center: mapCenter(),
+      zoom: getEnvironment().mapZoom,
       attributionControl: { compact: true },
       dragRotate: false,
       pitchWithRotate: false,

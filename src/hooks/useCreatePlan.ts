@@ -11,12 +11,12 @@ import {
   type UserRef,
 } from '../lib/createdPlanStore';
 import { fetchWardSettlements, type SettlementOption } from '../lib/settlementCatalog';
+import { cacheMs } from '../lib/environmentSettings';
 
 /**
  * Data hooks for the Create Microplan page.
  */
 
-const TEN_MIN = 10 * 60_000;
 type Engine = ReturnType<typeof useDataEngine>;
 
 export interface PlanFacility extends OrgUnitRef {
@@ -72,8 +72,8 @@ export function usePlanFacilities(orgUnitId: string | null, programId: string | 
   return useQuery<PlanFacility[]>({
     queryKey: ['plan-facilities', orgUnitId, programId],
     enabled: !!orgUnitId && !!programId,
-    staleTime: TEN_MIN,
-    gcTime: TEN_MIN * 2,
+    staleTime: cacheMs(),
+    gcTime: cacheMs() * 2,
     queryFn: () => fetchPlanFacilities(engine, orgUnitId!, programId!),
   });
 }
@@ -89,8 +89,8 @@ export function useFacilityUsers(facilityIds: string[]) {
   return useQuery<Map<string, UserRef[]>>({
     queryKey: ['plan-facility-users', ids.join(',')],
     enabled: ids.length > 0,
-    staleTime: TEN_MIN,
-    gcTime: TEN_MIN * 2,
+    staleTime: cacheMs(),
+    gcTime: cacheMs() * 2,
     queryFn: async () => {
       const wanted = new Set(ids);
       const out = new Map<string, UserRef[]>();

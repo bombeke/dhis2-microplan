@@ -8,11 +8,11 @@ import type { MicroplanRow, TeamPlan } from '../types';
  * survives the spreadsheets people actually upload.
  */
 const HEADER_ALIASES: Record<keyof MicroplanRow, string[]> = {
-  settlement: ['nigeria settlements', 'settlement', 'settlement name', 'community'],
+  settlement: ['settlements', 'settlement', 'settlement name', 'community'],
   teamCode: ['team code', 'teamcode', 'team', 'team id', 'Team Code'],
-  ward: ['ward', 'ward name', 'Ward'],
-  state: ['state', 'state name', 'State'],
-  lga: ['lga', 'lga name', 'LGA', 'Lga'],
+  ward: ['ward', 'ward name', 'Ward','subcounty','sector'],
+  state: ['state', 'state name', 'State','province','region'],
+  lga: ['lga', 'lga name', 'LGA', 'Lga','district'],
   facilityName: ['facility name', 'facility', 'health facility', 'hf', 'Health Facility'],
   week1: ['outreach week 1', 'week 1', 'wk1', 'w1', 'Week 1'],
   week2: ['outreach week 2', 'week 2', 'wk2', 'w2', 'Week 2'],
