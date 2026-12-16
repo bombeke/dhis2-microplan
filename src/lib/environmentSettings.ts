@@ -175,7 +175,7 @@ export const DEFAULT_ENVIRONMENT: EnvironmentSettings = {
   appTitle: 'Outreach Microplan & Coverage',
   defaultMapProgramId: '',
 
-  settlementItemsUrl: 'https://maps.jsinigeria.org/collections/public.ng_settlements/items.json',
+  settlementItemsUrl: 'https://example.com/collections/public.microplan_locations/items.json',
   settlementNamesFeatureServerUrl:
     'https://services3.arcgis.com/BU6Aadhn6tbBEdyk/arcgis/rest/services/Settlements_in_Nigeria/FeatureServer/0',
   grid3ExtentsFeatureServerUrl:
