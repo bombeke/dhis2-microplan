@@ -40,7 +40,13 @@ import {
   safeFileName,
   unassignedPlannedRows,
 } from '../lib/planRows';
-import { DEFAULT_REPORTING_CYCLE, periodLabel, planColumns, scheduleOf } from '../lib/planSchedule';
+import {
+  DEFAULT_REPORTING_CYCLE,
+  periodLabel,
+  periodOptions,
+  planColumns,
+  scheduleOf,
+} from '../lib/planSchedule';
 import { useMicroplanSettings } from '../hooks/useMicroplanSettings';
 import { cn } from '../lib/ui';
 import { describeError } from '../lib/httpErrors';
@@ -123,8 +129,26 @@ export const CreateMicroplanPage: React.FC = () => {
   } = useCreatePlanStore();
   const { data: settings } = useMicroplanSettings();
   const cycle = settings?.reportingCycle ?? DEFAULT_REPORTING_CYCLE;
-  const { data: planIndex = [] } = useCreatedPlanIndex();
+  const { data: planIndex = [], isSuccess: planIndexLoaded } = useCreatedPlanIndex();
   const { programId, orgUnitId, schedule, period } = filters;
+
+  // The filters outlive the page (they sit in a store), so a yearly or
+  // quarterly period picked under one reporting cycle is still selected after
+  // an administrator changes the cycle, and the page would keep building plans
+  // for the old year. Move it to the first period of the current cycle —
+  // unless a microplan is saved for it (one opened from the list stays open)
+  // or the grid has unsaved edits. Monthly periods are the same in every cycle.
+  useEffect(() => {
+    if (!settings || !planIndexLoaded || dirty || !period || schedule === 'MONTHLY') return;
+    const options = periodOptions(schedule, cycle);
+    if (!options.length || options.some((o) => o.id === period)) return;
+    const saved =
+      programId && orgUnitId && planIndex.some((e) => e.id === createdPlanId(programId, orgUnitId, period));
+    if (saved) return;
+    // setState, not patchFilters: that also leaves the plan list, which this
+    // quiet correction shouldn't do.
+    useCreatePlanStore.setState((st) => ({ filters: { ...st.filters, period: options[0].id } }));
+  }, [settings, planIndexLoaded, planIndex, dirty, period, schedule, cycle, programId, orgUnitId]);
 
   // Moving to another plan replaces the grid, so don't let that happen to
   // unsaved edits without asking.

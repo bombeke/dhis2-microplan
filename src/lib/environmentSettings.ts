@@ -362,13 +362,38 @@ export const defaultEnvironment = (): EnvironmentSettings => ({
 /* ---- runtime holder ---------------------------------------------------------- */
 
 let active: EnvironmentSettings = DEFAULT_ENVIRONMENT;
+let activeFingerprint = JSON.stringify(DEFAULT_ENVIRONMENT);
+
+type EnvironmentListener = (env: EnvironmentSettings, previous: EnvironmentSettings) => void;
+const listeners = new Set<EnvironmentListener>();
 
 /** The environment in effect right now (defaults until settings have loaded). */
 export const getEnvironment = (): EnvironmentSettings => active;
 
-/** Install a new environment. Called by readSettings / writeSettings. */
+/**
+ * Install a new environment. Called by readSettings / writeSettings, so it
+ * runs both when this session saves the settings and when a refetch brings in
+ * a change someone else saved.
+ *
+ * Listeners hear about a *changed* environment only. Results already fetched
+ * with the old service URLs, field names or limits are cached under keys that
+ * don't carry those values, so a listener (App.tsx) has to drop them.
+ */
 export function applyEnvironment(env: EnvironmentSettings) {
+  const fingerprint = JSON.stringify(env);
+  if (fingerprint === activeFingerprint) return;
+  const previous = active;
   active = env;
+  activeFingerprint = fingerprint;
+  for (const listener of listeners) listener(env, previous);
+}
+
+/** Be told whenever the environment in effect changes. Returns an unsubscribe. */
+export function onEnvironmentChange(listener: EnvironmentListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 /** Cache lifetime in milliseconds, for React Query `staleTime`. */

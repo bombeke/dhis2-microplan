@@ -5,6 +5,7 @@ import {
   writeSettings,
   type MicroplanSettings,
 } from '../lib/microplanSettings';
+import { ensureNamespaceKeysOnce } from '../lib/namespaceKeys';
 
 export const SETTINGS_QUERY_KEY = ['microplan-settings'] as const;
 
@@ -22,8 +23,24 @@ export function useMicroplanSettings() {
   const engine = useDataEngine();
   return useQuery<MicroplanSettings>({
     queryKey: SETTINGS_QUERY_KEY,
-    queryFn: () => readSettings(engine as any),
-    staleTime: 5 * 60_000,
+    // Every page waits on this query (the permission check needs it), so it
+    // is where the namespace's fixed keys are created first — settings,
+    // created-index, upgrades — before anything reads or updates them. A
+    // failure there doesn't stop the app: readers still treat a missing key
+    // as its default, and the next load tries again.
+    queryFn: async () => {
+      await ensureNamespaceKeysOnce(engine as any).catch((e) =>
+        console.warn('[microplan] could not check dataStore keys:', e)
+      );
+      return readSettings(engine as any);
+    },
+    // Short and refreshed on focus, so a change another administrator saves
+    // (the environment above all, which every service call reads) reaches an
+    // open session soon rather than only after a reload. Reading the key also
+    // installs its environment (readSettings → applyEnvironment), and a changed
+    // environment drops the results fetched with the old one (App.tsx).
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
     retry: 1,
   });
 }
@@ -41,13 +58,10 @@ export function useSaveMicroplanSettings() {
     mutationFn: ({ settings, updatedBy }: { settings: MicroplanSettings; updatedBy: string }) =>
       writeSettings(engine as any, settings, updatedBy),
     onSuccess: (saved) => {
-      const before = qc.getQueryData<MicroplanSettings>(SETTINGS_QUERY_KEY);
       qc.setQueryData(SETTINGS_QUERY_KEY, saved);
-      // Service URLs and limits feed many cached lookups whose keys don't
-      // carry them, so a changed environment refetches everything else.
-      if (JSON.stringify(before?.environment) !== JSON.stringify(saved.environment)) {
-        qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== SETTINGS_QUERY_KEY[0] });
-      }
+      // A changed environment needs no handling here: writeSettings installs
+      // it through applyEnvironment, whose listener (App.tsx) drops every
+      // result fetched with the old service URLs and limits.
       // Authorities are derived from the settings, so the permission cache has
       // to drop too or the admin keeps seeing the pre-save answer.
       qc.invalidateQueries({ queryKey: ['me', 'permissions'] });
