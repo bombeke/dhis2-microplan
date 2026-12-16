@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  Button,
   CircularLoader,
   DropdownButton,
   FlyoutMenu,
@@ -21,26 +20,26 @@ import {
   Tab,
   TabBar,
   UserAvatar,
-} from '@dhis2/ui';
-import { useRoute, type Route } from '../hooks/useRoute';
-import { useSearchWorker } from '../hooks/useSearchWorker';
-import { useUserPermissions } from '@/hooks/useUserPermissions';
-import { GPS_VIEW_AUTHORITIES } from '@/hooks/useManageSettlements';
-import { DUPLICATE_AUTHORITIES } from '@/hooks/useManageDuplicates';
-import { GlobalSearch } from '../components/GlobalSearch';
-import { MapPage } from './MapPage';
-import { CreateMicroplanPage } from './CreateMicroplanPage';
-import { ManageSettlementsPage } from './ManageSettlementsPage';
-import { ManageDuplicatesPage } from './ManageDuplicatesPage';
-import { UploadPage } from './UploadPage';
-import { FilesPage } from './FilesPage';
-import { ExportPage } from './ExportPage';
-import { GuidePage } from './GuidePage';
-import { SettingsPage } from './SettingsPage';
-import { Footer } from './Footer';
-import { getEnvironment } from '../lib/environmentSettings';
-import { useMicroplanSettings } from '../hooks/useMicroplanSettings';
-import { LegacyUpgrade } from '../components/LegacyUpgrade';
+} from "@dhis2/ui";
+import { useRoute, type Route } from "../hooks/useRoute";
+import { useSearchWorker } from "../hooks/useSearchWorker";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
+import { GPS_VIEW_AUTHORITIES } from "@/hooks/useManageSettlements";
+import { DUPLICATE_AUTHORITIES } from "@/hooks/useManageDuplicates";
+import { GlobalSearch } from "../components/GlobalSearch";
+import { MapPage } from "./MapPage";
+import { CreateMicroplanPage } from "./CreateMicroplanPage";
+import { ManageSettlementsPage } from "./ManageSettlementsPage";
+import { ManageDuplicatesPage } from "./ManageDuplicatesPage";
+import { UploadPage } from "./UploadPage";
+import { FilesPage } from "./FilesPage";
+import { ExportPage } from "./ExportPage";
+import { GuidePage } from "./GuidePage";
+import { SettingsPage } from "./SettingsPage";
+import { Footer } from "./Footer";
+import { getEnvironment } from "../lib/environmentSettings";
+import { useMicroplanSettings } from "../hooks/useMicroplanSettings";
+import { LegacyUpgrade } from "../components/LegacyUpgrade";
 
 /**
  * Top-level shell: a branded app bar, a nav row, and a hash-routed page area.
@@ -87,8 +86,8 @@ interface NavItem {
  * two can't fall out of step.
  */
 const barCls =
-  'app-bar sticky top-0 z-30 flex min-h-bar items-center gap-3 border-b border-line ' +
-  'bg-panel/90 px-3 py-2 backdrop-blur-md backdrop-saturate-150 sm:gap-4 sm:px-6';
+  "app-bar sticky top-0 z-30 flex min-h-bar items-center gap-3 border-b border-line " +
+  "bg-panel/90 px-3 py-2 backdrop-blur-md backdrop-saturate-150 sm:gap-4 sm:px-6";
 
 const Brand: React.FC = () => (
   <div className="flex min-w-0 items-center gap-3">
@@ -119,37 +118,76 @@ export const AppShell: React.FC = () => {
   // Until /api/me answers we know nothing, so `canView` defaults open and the
   // loader below is what the user actually sees; the rest default closed, so a
   // slow response never briefly exposes a control the user can't use.
-  const canView = permissions?.can('F_VIEW_MICROPLAN') ?? true;
-  const canAdd = permissions?.can('F_ADD_MICROPLAN') ?? false;
-  const canAdmin = permissions?.can('F_ADMIN_MICROPLAN') ?? false;
+  const canView = permissions?.can("F_VIEW_MICROPLAN") ?? true;
+  const canAdd = permissions?.can("F_ADD_MICROPLAN") ?? false;
+  const canAdmin = permissions?.can("F_ADMIN_MICROPLAN") ?? false;
   // Reviewers need the page as much as planners do: it is where they approve.
-  const canPlan = permissions?.canAny(['F_CREATE_MICROPLAN', 'F_APPROVE_MICROPLAN']) ?? false;
+  const canPlan =
+    permissions?.canAny(["F_CREATE_MICROPLAN", "F_APPROVE_MICROPLAN"]) ?? false;
   const canSettlements = permissions?.canAny(GPS_VIEW_AUTHORITIES) ?? false;
   const canDuplicates = permissions?.canAny(DUPLICATE_AUTHORITIES) ?? false;
 
   const primaryNav: NavItem[] = useMemo(
     () => [
-      { route: 'map', label: 'Map', icon: <IconWorld24 /> },
+      { route: "map", label: "Map", icon: <IconWorld24 /> },
       ...(canPlan
-        ? [{ route: 'create' as Route, label: 'Create Microplan', icon: <IconEditItems24 /> }]
+        ? [
+            {
+              route: "create" as Route,
+              label: "Create Microplan",
+              icon: <IconEditItems24 />,
+            },
+          ]
         : []),
       ...(canSettlements
-        ? [{ route: 'settlements' as Route, label: 'Manage Settlements', icon: <IconLocation24 /> }]
+        ? [
+            {
+              route: "settlements" as Route,
+              label: "Manage Settlements",
+              icon: <IconLocation24 />,
+            },
+          ]
         : []),
       ...(canDuplicates
-        ? [{ route: 'duplicates' as Route, label: 'Manage Duplicates', icon: <IconUserGroup24 /> }]
+        ? [
+            {
+              route: "duplicates" as Route,
+              label: "Manage Duplicates",
+              icon: <IconUserGroup24 />,
+            },
+          ]
         : []),
-      { route: 'files', label: 'Microplans', icon: <IconFileDocument24 /> },
-      ...(canAdd ? [{ route: 'upload' as Route, label: 'Upload', icon: <IconUpload24 /> }] : []),
-      { route: 'export', label: 'Export', icon: <IconDownload24 /> },
+      { route: "files", label: "Microplans", icon: <IconFileDocument24 /> },
+      ...(canAdd
+        ? [
+            {
+              route: "upload" as Route,
+              label: "Upload",
+              icon: <IconUpload24 />,
+            },
+          ]
+        : []),
+      { route: "export", label: "Export", icon: <IconDownload24 /> },
     ],
-    [canAdd, canPlan, canSettlements, canDuplicates]
+    [canAdd, canPlan, canSettlements, canDuplicates],
   );
 
-  const adminNav: NavItem[] = useMemo(
-    () =>
-      canAdmin ? [{ route: 'settings' as Route, label: 'Settings', icon: <IconSettings24 /> }] : [],
-    [canAdmin]
+  // Right-hand group: Settings (administrators only), then the user guide,
+  // which everyone can open.
+  const secondaryNav: NavItem[] = useMemo(
+    () => [
+      ...(canAdmin
+        ? [
+            {
+              route: "settings" as Route,
+              label: "Settings",
+              icon: <IconSettings24 />,
+            },
+          ]
+        : []),
+      { route: "guide", label: "User guide", icon: <IconQuestion24 /> },
+    ],
+    [canAdmin],
   );
 
   // Someone without the rights who lands on a gated route directly (bookmark,
@@ -157,12 +195,21 @@ export const AppShell: React.FC = () => {
   // page flash before the nav hides it.
   useEffect(() => {
     if (permLoading) return;
-    if (route === 'upload' && !canAdd) navigate('map');
-    if (route === 'create' && !canPlan) navigate('map');
-    if (route === 'settlements' && !canSettlements) navigate('map');
-    if (route === 'duplicates' && !canDuplicates) navigate('map');
-    if (route === 'settings' && !canAdmin) navigate('map');
-  }, [permLoading, route, canAdd, canPlan, canSettlements, canDuplicates, canAdmin, navigate]);
+    if (route === "upload" && !canAdd) navigate("map");
+    if (route === "create" && !canPlan) navigate("map");
+    if (route === "settlements" && !canSettlements) navigate("map");
+    if (route === "duplicates" && !canDuplicates) navigate("map");
+    if (route === "settings" && !canAdmin) navigate("map");
+  }, [
+    permLoading,
+    route,
+    canAdd,
+    canPlan,
+    canSettlements,
+    canDuplicates,
+    canAdmin,
+    navigate,
+  ]);
 
   if (permLoading) {
     return (
@@ -184,14 +231,20 @@ export const AppShell: React.FC = () => {
           <Brand />
           <div className="flex-1" />
           {permissions && (
-            <span className="truncate text-[13px] font-medium">{permissions.displayName}</span>
+            <span className="truncate text-[13px] font-medium">
+              {permissions.displayName}
+            </span>
           )}
         </header>
         <div className="flex-1 overflow-auto bg-canvas">
           <div className="page">
-            <NoticeBox error title={`You don't have permission to view ${getEnvironment().appTitle}`}>
-              Ask your DHIS2 administrator to grant the <code>F_VIEW_MICROPLAN</code> authority to
-              your user role, or to add one of your roles or groups on the app's Settings page.
+            <NoticeBox
+              error
+              title={`You don't have permission to view ${getEnvironment().appTitle}`}
+            >
+              Ask your DHIS2 administrator to grant the{" "}
+              <code>F_VIEW_MICROPLAN</code> authority to your user role, or to
+              add one of your roles or groups on the app's Settings page.
             </NoticeBox>
           </div>
         </div>
@@ -201,9 +254,14 @@ export const AppShell: React.FC = () => {
 
   const userMenu = (
     <FlyoutMenu>
-      <MenuSectionHeader label={permissions?.username ?? 'Signed in'} />
+      <MenuSectionHeader label={permissions?.username ?? "Signed in"} />
       {permissions?.isSuperuser && (
-        <MenuItem dense disabled icon={<IconLock24 />} label="Superuser (ALL)" />
+        <MenuItem
+          dense
+          disabled
+          icon={<IconLock24 />}
+          label="Superuser (ALL)"
+        />
       )}
       {permissions?.userRoles.slice(0, 4).map((r) => (
         <MenuItem key={r.id} dense disabled label={r.name} />
@@ -217,7 +275,7 @@ export const AppShell: React.FC = () => {
             label="Settings"
             onClick={() => {
               setMenuOpen(false);
-              navigate('settings');
+              navigate("settings");
             }}
           />
         </>
@@ -229,7 +287,7 @@ export const AppShell: React.FC = () => {
         label="User guide"
         onClick={() => {
           setMenuOpen(false);
-          navigate('guide');
+          navigate("guide");
         }}
       />
     </FlyoutMenu>
@@ -250,24 +308,11 @@ export const AppShell: React.FC = () => {
           {/* From `md` up the settlement search sits in the bar; below that the
               bar has no room for it and it moves to its own row under the tabs,
               where it gets the full width a search field actually needs. */}
-          {route === 'map' && (
+          {route === "map" && (
             <div className="hidden md:block">
               <GlobalSearch worker={searchWorker} />
             </div>
           )}
-          {/* Icon-only, with `title`/`aria-label` rather than a <Tooltip>: the
-              tooltip's node form wraps its child in a focusable span, which would
-              put a second, empty tab stop in front of the button. */}
-          <Button
-            small
-            secondary
-            icon={<IconQuestion24 />}
-            className={route === 'guide' ? 'is-active' : undefined}
-            title="User guide"
-            aria-label="User guide"
-            aria-current={route === 'guide' ? 'page' : undefined}
-            onClick={() => navigate('guide')}
-          />
           {permissions && (
             // The avatar sits beside the trigger rather than inside it:
             // UserAvatar renders a <div>, which isn't valid content for the
@@ -290,7 +335,9 @@ export const AppShell: React.FC = () => {
                 onClick={({ open }: { open: boolean }) => setMenuOpen(open)}
                 component={userMenu}
               >
-                <span className="hidden sm:inline">{permissions.displayName}</span>
+                <span className="hidden sm:inline">
+                  {permissions.displayName}
+                </span>
               </DropdownButton>
             </div>
           )}
@@ -303,8 +350,23 @@ export const AppShell: React.FC = () => {
           <div className="flex min-w-0">
             <TabBar>
               {
-              //primaryNav.filter((r)=>!(['create','settlements','duplicates'].includes(r.route)))
-              primaryNav.map((item) => (
+                //primaryNav.filter((r)=>!(['create','settlements','duplicates'].includes(r.route)))
+                primaryNav.map((item) => (
+                  <Tab
+                    key={item.route}
+                    icon={item.icon}
+                    selected={route === item.route}
+                    onClick={() => navigate(item.route)}
+                  >
+                    {item.label}
+                  </Tab>
+                ))
+              }
+            </TabBar>
+          </div>
+          <div className="flex min-w-0 ms-auto">
+            <TabBar>
+              {secondaryNav.map((item) => (
                 <Tab
                   key={item.route}
                   icon={item.icon}
@@ -316,28 +378,10 @@ export const AppShell: React.FC = () => {
               ))}
             </TabBar>
           </div>
-          {/* An empty TabBar still draws its rule and padding, so the whole
-              group is dropped rather than rendered empty for non-administrators. */}
-          {adminNav.length > 0 && (
-            <div className="flex min-w-0 ms-auto">
-              <TabBar>
-                {adminNav.map((item) => (
-                  <Tab
-                    key={item.route}
-                    icon={item.icon}
-                    selected={route === item.route}
-                    onClick={() => navigate(item.route)}
-                  >
-                    {item.label}
-                  </Tab>
-                ))}
-              </TabBar>
-            </div>
-          )}
         </nav>
       </div>
 
-      {route === 'map' && (
+      {route === "map" && (
         <div className="border-b border-line bg-panel px-3 py-2 md:hidden">
           <GlobalSearch worker={searchWorker} />
         </div>
@@ -349,37 +393,49 @@ export const AppShell: React.FC = () => {
         isAdmin={canAdmin}
         me={
           permissions
-            ? { id: permissions.id, username: permissions.username, name: permissions.displayName }
+            ? {
+                id: permissions.id,
+                username: permissions.username,
+                name: permissions.displayName,
+              }
             : null
         }
       />
 
       {/* The environment defaults point at one deployment's services, so an
           administrator is reminded until they have confirmed them. */}
-      {canAdmin && settings && !settings.environmentReviewedAt && route !== 'settings' && (
-        <div className="border-b border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900 sm:px-6">
-          This app is running on built-in default service URLs and map settings.{' '}
-          <button
-            type="button"
-            className="font-semibold underline"
-            onClick={() => navigate('settings')}
-          >
-            Review them in Settings → Environment
-          </button>
-          .
-        </div>
-      )}
+      {canAdmin &&
+        settings &&
+        !settings.environmentReviewedAt &&
+        route !== "settings" && (
+          <div className="border-b border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900 sm:px-6">
+            This app is running on built-in default service URLs and map
+            settings.{" "}
+            <button
+              type="button"
+              className="font-semibold underline"
+              onClick={() => navigate("settings")}
+            >
+              Review them in Settings → Environment
+            </button>
+            .
+          </div>
+        )}
 
       <div className="min-h-0 flex-1 overflow-auto bg-canvas">
-        {route === 'map' && <MapPage program={getEnvironment().defaultMapProgramId || undefined} />}
-        {route === 'create' && canPlan && <CreateMicroplanPage />}
-        {route === 'settlements' && canSettlements && <ManageSettlementsPage />}
-        {route === 'duplicates' && canDuplicates && <ManageDuplicatesPage />}
-        {route === 'upload' && canAdd && <UploadPage />}
-        {route === 'files' && <FilesPage />}
-        {route === 'export' && <ExportPage />}
-        {route === 'guide' && <GuidePage />}
-        {route === 'settings' && <SettingsPage />}
+        {route === "map" && (
+          <MapPage
+            program={getEnvironment().defaultMapProgramId || undefined}
+          />
+        )}
+        {route === "create" && canPlan && <CreateMicroplanPage />}
+        {route === "settlements" && canSettlements && <ManageSettlementsPage />}
+        {route === "duplicates" && canDuplicates && <ManageDuplicatesPage />}
+        {route === "upload" && canAdd && <UploadPage />}
+        {route === "files" && <FilesPage />}
+        {route === "export" && <ExportPage />}
+        {route === "guide" && <GuidePage />}
+        {route === "settings" && <SettingsPage />}
       </div>
 
       <Footer />
