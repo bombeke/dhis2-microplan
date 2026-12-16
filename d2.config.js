@@ -4,7 +4,7 @@ const config = {
   name: 'microplan',
   title: 'Outreach Microplan & Coverage',
   description:
-    'Team-by-ward outreach planning, settlement coverage maps, and out-of-bounds data-point flagging.',
+    'DHIS2 outreach microplanning & settlement coverage monitor: A team by settlement outreach planning application which displays settlement coverage maps and out of bounds data point flagging for each team',
 
   entryPoints: {
     app: './src/App.tsx',
